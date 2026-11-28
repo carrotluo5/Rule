@@ -1,7 +1,7 @@
 # NAME: SteamCN
 # DESC: Steam 国区商店、完美世界代理与国内下载 CDN（保留现有直连范围）
 # UPDATED: 2026-11-29
-# PLATFORM: Surge (Non-IP Rule-Set, supports extended-matching)
+# PLATFORM: Surge (Native Rule-Set, supports extended-matching)
 # DOMAIN: 11
 # DOMAIN-SUFFIX: 10
 # DOMAIN-WILDCARD: 0
@@ -9,6 +9,9 @@
 # USER-AGENT: 0
 # URL-REGEX: 0
 # PROCESS-NAME: 0
+# IP-CIDR: 0
+# IP-CIDR6: 0
+# IP-ASN: 0
 # TOTAL: 21
 
 DOMAIN,csgo.wmsj.cn

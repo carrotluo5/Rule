@@ -1,7 +1,7 @@
 # NAME: YouTube
 # DESC: YouTube 网页、视频流与 API（剔除通用 gvt1.com / gvt2.com，交由 Google 组接管）
 # UPDATED: 2026-11-29
-# PLATFORM: Surge (Non-IP Rule-Set, supports extended-matching)
+# PLATFORM: Surge (Native Rule-Set, supports extended-matching)
 # DOMAIN: 1
 # DOMAIN-SUFFIX: 177
 # DOMAIN-WILDCARD: 0
@@ -9,7 +9,10 @@
 # USER-AGENT: 2
 # URL-REGEX: 0
 # PROCESS-NAME: 0
-# TOTAL: 181
+# IP-CIDR: 2
+# IP-CIDR6: 1
+# IP-ASN: 0
+# TOTAL: 184
 
 DOMAIN,yt3.googleusercontent.com
 DOMAIN-SUFFIX,ggpht.cn
@@ -192,3 +195,6 @@ DOMAIN-SUFFIX,ytimg.com
 DOMAIN-KEYWORD,youtube
 USER-AGENT,*youtube*
 USER-AGENT,YouTube*
+IP-CIDR,172.110.32.0/21,no-resolve
+IP-CIDR,216.73.80.0/20,no-resolve
+IP-CIDR6,2620:120:e000::/40,no-resolve

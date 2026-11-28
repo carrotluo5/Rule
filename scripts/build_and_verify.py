@@ -2,7 +2,7 @@
 """Build and verify native Surge, Loon, and Mihomo rulesets from one canonical model.
 
 Generates three zero-compromise platform directories:
-  - `Surge/non_ip/*.list` (25) + `Surge/ip/*.list` (12)
+  - `Surge/*.list` (25 flat native rulesets with `,no-resolve` on every IP/ASN)
   - `Loon/*.list` (25)
   - `Mihomo/domain/*.mrs` (25) + `Mihomo/ip/*.mrs` (12) + `Mihomo/classical/*.list` (11)
 
@@ -35,8 +35,6 @@ from typing import Iterable
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SURGE_DIR = REPO_ROOT / "Surge"
-SURGE_NON_IP_DIR = SURGE_DIR / "non_ip"
-SURGE_IP_DIR = SURGE_DIR / "ip"
 LOON_DIR = REPO_ROOT / "Loon"
 MIHOMO_DIR = REPO_ROOT / "Mihomo"
 MIHOMO_DOMAIN_DIR = MIHOMO_DIR / "domain"
@@ -51,9 +49,8 @@ SURGE_CLI = Path("/Applications/Surge.app/Contents/Applications/surge-cli")
 ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
 FAKE_IP_POOL = ipaddress.ip_network("198.18.0.0/15")
 
-# IP sets in Surge that are evaluated without per-line `,no-resolve` in bottom IP section
-# (Lan is referenced twice in Surge: top WITH `,no-resolve`, bottom WITHOUT `,no-resolve`).
-SURGE_RESOLVABLE_IP_SETS = {"Lan", "Apple", "BiliBili"}
+# IP sets in Mihomo evaluated in the post-DNS resolvable block at the bottom of `rules:`.
+MIHOMO_RESOLVABLE_IP_SETS = {"Lan", "Apple", "BiliBili"}
 
 ALL_PLATFORMS = ("surge", "loon", "mihomo")
 
@@ -471,10 +468,13 @@ class RuleSet:
     def sorted_cidrs6(self) -> list[ipaddress.IPv6Network]:
         return sorted(self.cidrs6, key=lambda n: (int(n.network_address), n.prefixlen))
 
-    def render_surge_non_ip(self) -> str:
-        """Render `Surge/non_ip/<Name>.list`."""
+    def render_surge(self) -> str:
+        """Render flat `Surge/<Name>.list` with native primitives and `,no-resolve` on all IP/ASN entries."""
         wildcards = self.effective_wildcards("surge")
         keywords = self.effective_keywords("surge")
+        c4 = self.sorted_cidrs4()
+        c6 = self.sorted_cidrs6()
+        asns = sorted(self.asns)
         entries: list[str] = (
             [f"DOMAIN,{d}" for d in sorted(self.domains)]
             + [f"DOMAIN-SUFFIX,{s}" for s in sorted(self.suffixes)]
@@ -483,13 +483,16 @@ class RuleSet:
             + [f"USER-AGENT,{ua}" for ua in sorted(self.user_agents)]
             + [f"URL-REGEX,{rx}" for rx in sorted(self.url_regexes)]
             + [f"PROCESS-NAME,{p}" for p in sorted(self.process_names)]
+            + [f"IP-CIDR,{n},no-resolve" for n in c4]
+            + [f"IP-CIDR6,{n},no-resolve" for n in c6]
+            + [f"IP-ASN,{a},no-resolve" for a in asns]
         )
         desc = DESCRIPTIONS.get(self.name, self.name)
         header = [
             f"# NAME: {self.name}",
             f"# DESC: {desc}",
             f"# UPDATED: {date.today().isoformat()}",
-            "# PLATFORM: Surge (Non-IP Rule-Set, supports extended-matching)",
+            "# PLATFORM: Surge (Native Rule-Set, supports extended-matching)",
             f"# DOMAIN: {len(self.domains)}",
             f"# DOMAIN-SUFFIX: {len(self.suffixes)}",
             f"# DOMAIN-WILDCARD: {len(wildcards)}",
@@ -497,49 +500,12 @@ class RuleSet:
             f"# USER-AGENT: {len(self.user_agents)}",
             f"# URL-REGEX: {len(self.url_regexes)}",
             f"# PROCESS-NAME: {len(self.process_names)}",
+            f"# IP-CIDR: {len(c4)}",
+            f"# IP-CIDR6: {len(c6)}",
+            f"# IP-ASN: {len(asns)}",
             f"# TOTAL: {len(entries)}",
             "",
         ]
-        return "\n".join(header + entries) + "\n"
-
-    def render_surge_ip(self) -> str:
-        """Render `Surge/ip/<Name>.list`."""
-        resolvable = self.name in SURGE_RESOLVABLE_IP_SETS
-        suffix = "" if resolvable else ",no-resolve"
-        c4 = self.sorted_cidrs4()
-        c6 = self.sorted_cidrs6()
-        asns = sorted(self.asns)
-        entries: list[str] = (
-            [f"IP-CIDR,{n}{suffix}" for n in c4]
-            + [f"IP-CIDR6,{n}{suffix}" for n in c6]
-            + [f"IP-ASN,{a}{suffix}" for a in asns]
-        )
-        desc = DESCRIPTIONS.get(self.name, self.name)
-        header = [
-            f"# NAME: {self.name}",
-            f"# DESC: {desc}",
-            f"# UPDATED: {date.today().isoformat()}",
-            "# PLATFORM: Surge (IP/ASN Rule-Set)",
-        ]
-        if self.name == "Lan":
-            header.append(
-                "# NOTE: Reference at top of [Rule] WITH ,no-resolve (RULE-SET,...,DIRECT,no-resolve) "
-                "and at bottom before GEOIP,CN WITHOUT ,no-resolve to catch domains resolving to LAN IPs."
-            )
-        elif resolvable:
-            header.append(
-                "# NOTE: Place in the bottom IP section before GEOIP,CN without ,no-resolve "
-                "(reuses the same DNS lookup as GEOIP,CN with zero extra DNS cost)."
-            )
-        header.extend(
-            [
-                f"# IP-CIDR: {len(c4)}",
-                f"# IP-CIDR6: {len(c6)}",
-                f"# IP-ASN: {len(asns)}",
-                f"# TOTAL: {len(entries)}",
-                "",
-            ]
-        )
         return "\n".join(header + entries) + "\n"
 
     def render_loon(self) -> str:
@@ -1165,8 +1131,6 @@ def _reset_dir(path: Path) -> None:
 def write_all_platforms(sets: dict[str, RuleSet], mihomo_bin: Path) -> None:
     """Write native Surge/, Loon/, and Mihomo/ outputs cleanly."""
     _reset_dir(SURGE_DIR)
-    SURGE_NON_IP_DIR.mkdir(parents=True, exist_ok=True)
-    SURGE_IP_DIR.mkdir(parents=True, exist_ok=True)
     _reset_dir(LOON_DIR)
     _reset_dir(MIHOMO_DIR)
     MIHOMO_DOMAIN_DIR.mkdir(parents=True, exist_ok=True)
@@ -1179,9 +1143,7 @@ def write_all_platforms(sets: dict[str, RuleSet], mihomo_bin: Path) -> None:
             rs = sets[name]
 
             # 1. Surge
-            (SURGE_NON_IP_DIR / f"{name}.list").write_text(rs.render_surge_non_ip(), encoding="utf-8")
-            if rs.has_ip_or_asn():
-                (SURGE_IP_DIR / f"{name}.list").write_text(rs.render_surge_ip(), encoding="utf-8")
+            (SURGE_DIR / f"{name}.list").write_text(rs.render_surge(), encoding="utf-8")
 
             # 2. Loon
             (LOON_DIR / f"{name}.list").write_text(rs.render_loon(), encoding="utf-8")
@@ -1297,27 +1259,20 @@ def _check_text_file(
 def verify_platform_artifacts(sets: dict[str, RuleSet]) -> None:
     """Assertion A: Validate all Surge, Loon, and Mihomo generated files."""
     expected_all = [name for name, _ in EVAL_CHAIN]
-    expected_ip = [name for name, _ in EVAL_CHAIN if sets[name].has_ip_or_asn()]
     expected_cidr = [name for name, _ in EVAL_CHAIN if sets[name].has_cidrs()]
     expected_classical = [name for name, _ in EVAL_CHAIN if sets[name].has_mihomo_classical()]
 
-    # Surge/non_ip
-    surge_non_ip_files = sorted(SURGE_NON_IP_DIR.glob("*.list"))
-    assert [p.stem for p in surge_non_ip_files] == sorted(expected_all)
-    surge_non_ip_types = {
+    # Surge (flat 25 files, no subdirectories)
+    assert not any(p.is_dir() for p in SURGE_DIR.iterdir()), f"Unexpected subdirs in {SURGE_DIR}"
+    surge_files = sorted(SURGE_DIR.glob("*.list"))
+    assert [p.stem for p in surge_files] == sorted(expected_all)
+    surge_types = {
         "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-WILDCARD", "DOMAIN-KEYWORD",
         "USER-AGENT", "URL-REGEX", "PROCESS-NAME",
+        "IP-CIDR", "IP-CIDR6", "IP-ASN",
     }
-    for p in surge_non_ip_files:
-        _check_text_file(p, surge_non_ip_types, no_resolve_policy="forbid")
-
-    # Surge/ip
-    surge_ip_files = sorted(SURGE_IP_DIR.glob("*.list"))
-    assert [p.stem for p in surge_ip_files] == sorted(expected_ip)
-    surge_ip_types = {"IP-CIDR", "IP-CIDR6", "IP-ASN"}
-    for p in surge_ip_files:
-        policy = "forbid" if p.stem in SURGE_RESOLVABLE_IP_SETS else "require"
-        _check_text_file(p, surge_ip_types, no_resolve_policy=policy, check_no_fake_ip=(p.stem == "Lan"))
+    for p in surge_files:
+        _check_text_file(p, surge_types, no_resolve_policy="require", check_no_fake_ip=(p.stem == "Lan"))
 
     # Loon
     loon_files = sorted(LOON_DIR.glob("*.list"))
@@ -1353,7 +1308,7 @@ def verify_platform_artifacts(sets: dict[str, RuleSet]) -> None:
 
     print(
         "[PASS] Assertion A: Verified "
-        f"Surge ({len(surge_non_ip_files)} non_ip + {len(surge_ip_files)} ip), "
+        f"Surge ({len(surge_files)} list), "
         f"Loon ({len(loon_files)} list), and "
         f"Mihomo ({len(mihomo_dom_files)} domain .mrs + {len(mihomo_ip_files)} ip .mrs + {len(mihomo_cls_files)} classical .list)."
     )
@@ -1569,7 +1524,7 @@ def verify_regression_matrix(sets: dict[str, RuleSet]) -> None:
 
 
 def verify_surge_cli_check(sets: dict[str, RuleSet]) -> None:
-    """Assertion C: Run `surge-cli --check` on a temporary profile referencing Surge/non_ip + Surge/ip."""
+    """Assertion C: Run `surge-cli --check` on a temporary profile referencing flat Surge/*.list."""
     assert SURGE_CLI.is_file(), f"surge-cli not found at {SURGE_CLI}"
     assert SURGE_PROFILE.is_file(), f"Surge profile not found at {SURGE_PROFILE}"
 
@@ -1577,53 +1532,52 @@ def verify_surge_cli_check(sets: dict[str, RuleSet]) -> None:
     new_lines: list[str] = []
     replaced_names: set[str] = set()
     replaced_lan = False
-    inserted_bottom_ip = False
+    has_bottom_lan = False
 
     rule_set_re = re.compile(
-        r"^RULE-SET,https://(?:yfamilys\.com/rule|raw\.githubusercontent\.com/carrotluo5/Rule/main/(?:rule|Surge/non_ip))/([A-Za-z0-9_-]+)\.list,([^,]+)(?:,.*)?$"
+        r"^RULE-SET,https://(?:yfamilys\.com/rule|raw\.githubusercontent\.com/carrotluo5/Rule/main/(?:rule|Surge/non_ip|Surge))/([A-Za-z0-9_-]+)\.list,([^,]+)(?:,.*)?$"
     )
     lan_re = re.compile(
-        r"^RULE-SET,(?:LAN|https://raw\.githubusercontent\.com/carrotluo5/Rule/main/(?:rule|Surge/(?:ip|non_ip))/Lan\.list),DIRECT(?:,.*)?$"
+        r"^RULE-SET,(?:LAN|https://raw\.githubusercontent\.com/carrotluo5/Rule/main/(?:rule|Surge/ip|Surge/non_ip|Surge)/Lan\.list),DIRECT(?:,.*)?$"
     )
-
-    bottom_ip_lines: list[str] = [
-        f"RULE-SET,{SURGE_IP_DIR / 'Lan.list'},DIRECT",
-        f"RULE-SET,{SURGE_IP_DIR / 'Apple.list'},Apple",
-        f"RULE-SET,{SURGE_IP_DIR / 'BiliBili.list'},DIRECT",
-    ]
-    for name, pol in EVAL_CHAIN[1:]:
-        if name not in SURGE_RESOLVABLE_IP_SETS and sets[name].has_ip_or_asn():
-            bottom_ip_lines.append(f"RULE-SET,{SURGE_IP_DIR / f'{name}.list'},{pol},no-resolve")
 
     for line in profile_lines:
         stripped = line.strip()
+        if stripped == "RULE-SET,LAN,DIRECT" and replaced_lan:
+            has_bottom_lan = True
+            new_lines.append(line)
+            continue
+
         if lan_re.match(stripped):
             if not replaced_lan:
-                new_lines.append(f"RULE-SET,{SURGE_IP_DIR / 'Lan.list'},DIRECT,no-resolve")
-                new_lines.append(f"RULE-SET,{SURGE_NON_IP_DIR / 'Lan.list'},DIRECT,extended-matching")
+                new_lines.append(f"RULE-SET,{SURGE_DIR / 'Lan.list'},DIRECT,extended-matching")
                 replaced_lan = True
             continue
 
         m = rule_set_re.match(stripped)
         if m:
             name, pol = m.group(1), m.group(2)
-            if name in sets and name != "Lan":
-                new_lines.append(f"RULE-SET,{SURGE_NON_IP_DIR / f'{name}.list'},{pol},extended-matching")
+            if name == "Lan":
+                if not replaced_lan:
+                    new_lines.append(f"RULE-SET,{SURGE_DIR / 'Lan.list'},DIRECT,extended-matching")
+                    replaced_lan = True
+                continue
+            if name in sets:
+                new_lines.append(f"RULE-SET,{SURGE_DIR / f'{name}.list'},{pol},extended-matching")
                 replaced_names.add(name)
                 continue
 
         if stripped.startswith("RULE-SET,") and "/Surge/ip/" in stripped:
-            # Skip any pre-existing Surge/ip references; we emit the canonical bottom IP block below.
             continue
 
-        if stripped.startswith("GEOIP,CN,") and not inserted_bottom_ip:
-            new_lines.extend(bottom_ip_lines)
-            inserted_bottom_ip = True
+        if stripped.startswith("GEOIP,CN,") and not has_bottom_lan:
+            new_lines.append("RULE-SET,LAN,DIRECT")
+            has_bottom_lan = True
 
         new_lines.append(line)
 
     assert replaced_lan, "Failed to locate LAN RULE-SET in MegumiKato.conf"
-    assert inserted_bottom_ip, "Failed to locate GEOIP,CN in MegumiKato.conf"
+    assert has_bottom_lan, "Failed to locate GEOIP,CN in MegumiKato.conf"
     expected_biz = {n for n, _ in EVAL_CHAIN[1:]}
     missing = expected_biz - replaced_names
     assert not missing, f"Missing business rulesets in MegumiKato.conf: {missing}"
@@ -1643,7 +1597,7 @@ def verify_surge_cli_check(sets: dict[str, RuleSet]) -> None:
                     raise AssertionError(f"surge-cli --check reported rule warning/error: {line}")
         print(
             "[PASS] Assertion C: `surge-cli --check` exited 0 with 0 rule warnings "
-            f"(25 non_ip w/ extended-matching + {len(bottom_ip_lines)} ip sets)."
+            "(25 flat Surge/*.list w/ extended-matching + bottom RULE-SET,LAN,DIRECT)."
         )
 
 
@@ -1720,12 +1674,12 @@ def verify_mihomo_check(sets: dict[str, RuleSet], mihomo_bin: Path) -> None:
         lines.append(f"  - RULE-SET,{name}_domain,{pol}")
         if sets[name].has_mihomo_classical():
             lines.append(f"  - RULE-SET,{name}_classical,{pol},no-resolve")
+    for name, pol in EVAL_CHAIN[1:]:
+        if name not in MIHOMO_RESOLVABLE_IP_SETS and sets[name].has_cidrs():
+            lines.append(f"  - RULE-SET,{name}_ip,{pol},no-resolve")
     lines.append("  - RULE-SET,Lan_ip,DIRECT")
     lines.append("  - RULE-SET,Apple_ip,Apple")
     lines.append("  - RULE-SET,BiliBili_ip,DIRECT")
-    for name, pol in EVAL_CHAIN[1:]:
-        if name not in SURGE_RESOLVABLE_IP_SETS and sets[name].has_cidrs():
-            lines.append(f"  - RULE-SET,{name}_ip,{pol},no-resolve")
     lines.append("  - MATCH,Proxies")
 
     with tempfile.TemporaryDirectory(prefix="mihomo-rule-check-") as tmpdir:
@@ -1897,15 +1851,24 @@ def main() -> None:
     print("Generated native rulesets across Surge/, Loon/, Mihomo/:")
     for name, pol in EVAL_CHAIN:
         rs = sets[name]
-        s_non = len(rs.domains) + len(rs.suffixes) + len(rs.effective_wildcards("surge")) + len(rs.effective_keywords("surge")) + len(rs.user_agents) + len(rs.url_regexes) + len(rs.process_names)
         s_ip = len(rs.cidrs4) + len(rs.cidrs6) + len(rs.asns)
+        s_tot = (
+            len(rs.domains)
+            + len(rs.suffixes)
+            + len(rs.effective_wildcards("surge"))
+            + len(rs.effective_keywords("surge"))
+            + len(rs.user_agents)
+            + len(rs.url_regexes)
+            + len(rs.process_names)
+            + s_ip
+        )
         l_tot = len(rs.domains) + len(rs.suffixes) + len(rs.effective_keywords("loon")) + len(rs.user_agents) + len(rs.url_regexes) + s_ip
         m_dom = len(rs.domains) + len(rs.suffixes)
         m_ip = len(rs.cidrs4) + len(rs.cidrs6)
         m_cls = len(rs.effective_wildcards("mihomo")) + len(rs.effective_keywords("mihomo")) + len(rs.asns)
         print(
             f"  {name:12s} -> {pol:9s} | "
-            f"Surge(non_ip={s_non:3d}, ip={s_ip:2d}) | "
+            f"Surge={s_tot:3d} | "
             f"Loon={l_tot:3d} | "
             f"Mihomo(dom={m_dom:3d}, ip={m_ip:2d}, cls={m_cls:2d})"
         )

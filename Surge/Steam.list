@@ -1,7 +1,7 @@
 # NAME: Steam
 # DESC: Steam 海外商店、社区与 Valve 服务器（去重并剔除 SteamCN 重复项与盗版站）
 # UPDATED: 2026-11-29
-# PLATFORM: Surge (Non-IP Rule-Set, supports extended-matching)
+# PLATFORM: Surge (Native Rule-Set, supports extended-matching)
 # DOMAIN: 3
 # DOMAIN-SUFFIX: 44
 # DOMAIN-WILDCARD: 0
@@ -9,7 +9,10 @@
 # USER-AGENT: 0
 # URL-REGEX: 0
 # PROCESS-NAME: 0
-# TOTAL: 50
+# IP-CIDR: 12
+# IP-CIDR6: 0
+# IP-ASN: 0
+# TOTAL: 62
 
 DOMAIN,a4e8s8k3.map2.ssl.hwcdn.net
 DOMAIN,steamcloudsweden.blob.core.windows.net
@@ -61,3 +64,15 @@ DOMAIN-SUFFIX,valvesoftware.com
 DOMAIN-KEYWORD,steambroadcast
 DOMAIN-KEYWORD,steamstore
 DOMAIN-KEYWORD,steamuserimages
+IP-CIDR,45.121.184.0/24,no-resolve
+IP-CIDR,103.10.124.0/23,no-resolve
+IP-CIDR,103.28.54.0/24,no-resolve
+IP-CIDR,146.66.152.0/24,no-resolve
+IP-CIDR,146.66.155.0/24,no-resolve
+IP-CIDR,155.133.224.0/19,no-resolve
+IP-CIDR,162.254.192.0/21,no-resolve
+IP-CIDR,185.25.180.0/22,no-resolve
+IP-CIDR,192.69.96.0/22,no-resolve
+IP-CIDR,205.196.6.0/24,no-resolve
+IP-CIDR,208.64.200.0/22,no-resolve
+IP-CIDR,208.78.164.0/22,no-resolve

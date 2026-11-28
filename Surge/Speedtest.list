@@ -1,7 +1,7 @@
 # NAME: Speedtest
 # DESC: 全球测速核心域名（剔除过期单节点 FQDN、mensura.cdn-apple.com 与国内节点）
 # UPDATED: 2026-11-29
-# PLATFORM: Surge (Non-IP Rule-Set, supports extended-matching)
+# PLATFORM: Surge (Native Rule-Set, supports extended-matching)
 # DOMAIN: 1
 # DOMAIN-SUFFIX: 30
 # DOMAIN-WILDCARD: 0
@@ -9,6 +9,9 @@
 # USER-AGENT: 1
 # URL-REGEX: 0
 # PROCESS-NAME: 0
+# IP-CIDR: 0
+# IP-CIDR6: 0
+# IP-ASN: 0
 # TOTAL: 32
 
 DOMAIN,www.speedtest.net.cdn.cloudflare.net

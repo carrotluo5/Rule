@@ -1,7 +1,7 @@
 # NAME: Apple
 # DESC: Apple / iCloud / App Store（剔除 2013 假鞋商标垃圾域名与共享 akadns/digicert 后缀）
 # UPDATED: 2026-11-29
-# PLATFORM: Surge (Non-IP Rule-Set, supports extended-matching)
+# PLATFORM: Surge (Native Rule-Set, supports extended-matching)
 # DOMAIN: 8
 # DOMAIN-SUFFIX: 211
 # DOMAIN-WILDCARD: 0
@@ -9,7 +9,10 @@
 # USER-AGENT: 5
 # URL-REGEX: 0
 # PROCESS-NAME: 8
-# TOTAL: 232
+# IP-CIDR: 10
+# IP-CIDR6: 3
+# IP-ASN: 0
+# TOTAL: 245
 
 DOMAIN,apple-relay.cloudflare.com
 DOMAIN,apple-relay.fastly-edge.com
@@ -243,3 +246,16 @@ PROCESS-NAME,com.apple.geod
 PROCESS-NAME,findmydevice-user-agent
 PROCESS-NAME,fmfd
 PROCESS-NAME,mapspushd
+IP-CIDR,17.0.0.0/8,no-resolve
+IP-CIDR,63.92.224.0/19,no-resolve
+IP-CIDR,65.199.22.0/23,no-resolve
+IP-CIDR,139.178.128.0/18,no-resolve
+IP-CIDR,144.178.0.0/19,no-resolve
+IP-CIDR,144.178.36.0/22,no-resolve
+IP-CIDR,144.178.48.0/20,no-resolve
+IP-CIDR,192.35.50.0/24,no-resolve
+IP-CIDR,198.183.17.0/24,no-resolve
+IP-CIDR,205.180.175.0/24,no-resolve
+IP-CIDR6,2403:300::/32,no-resolve
+IP-CIDR6,2620:149::/32,no-resolve
+IP-CIDR6,2a01:b740::/32,no-resolve

@@ -1,7 +1,7 @@
 # NAME: GitHub
 # DESC: GitHub / Copilot / npm / ghcr（剔除无关 sourcegraph.com 与阿里云镜像）
 # UPDATED: 2026-11-29
-# PLATFORM: Surge (Non-IP Rule-Set, supports extended-matching)
+# PLATFORM: Surge (Native Rule-Set, supports extended-matching)
 # DOMAIN: 28
 # DOMAIN-SUFFIX: 36
 # DOMAIN-WILDCARD: 0
@@ -9,6 +9,9 @@
 # USER-AGENT: 0
 # URL-REGEX: 0
 # PROCESS-NAME: 0
+# IP-CIDR: 0
+# IP-CIDR6: 0
+# IP-ASN: 0
 # TOTAL: 65
 
 DOMAIN,copilotprodattachments.blob.core.windows.net

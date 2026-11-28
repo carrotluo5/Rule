@@ -1,7 +1,7 @@
 # NAME: EHGallery
 # DESC: E-Hentai / ExHentai 专用分流列表
 # UPDATED: 2026-11-29
-# PLATFORM: Surge (Non-IP Rule-Set, supports extended-matching)
+# PLATFORM: Surge (Native Rule-Set, supports extended-matching)
 # DOMAIN: 0
 # DOMAIN-SUFFIX: 6
 # DOMAIN-WILDCARD: 0
@@ -9,7 +9,10 @@
 # USER-AGENT: 0
 # URL-REGEX: 0
 # PROCESS-NAME: 0
-# TOTAL: 6
+# IP-CIDR: 1
+# IP-CIDR6: 0
+# IP-ASN: 0
+# TOTAL: 7
 
 DOMAIN-SUFFIX,e-hentai.org
 DOMAIN-SUFFIX,ehgt.org
@@ -17,3 +20,4 @@ DOMAIN-SUFFIX,ehwiki.org
 DOMAIN-SUFFIX,exhentai.org
 DOMAIN-SUFFIX,hath.network
 DOMAIN-SUFFIX,hentaiverse.org
+IP-CIDR,178.175.128.0/21,no-resolve

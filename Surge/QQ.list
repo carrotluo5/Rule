@@ -1,7 +1,7 @@
 # NAME: QQ
 # DESC: 腾讯 QQ / 微信 / 腾讯云国内核心域名（排除海外游戏与发行品牌）
 # UPDATED: 2026-11-29
-# PLATFORM: Surge (Non-IP Rule-Set, supports extended-matching)
+# PLATFORM: Surge (Native Rule-Set, supports extended-matching)
 # DOMAIN: 1
 # DOMAIN-SUFFIX: 37
 # DOMAIN-WILDCARD: 0
@@ -9,6 +9,9 @@
 # USER-AGENT: 0
 # URL-REGEX: 0
 # PROCESS-NAME: 0
+# IP-CIDR: 0
+# IP-CIDR6: 0
+# IP-ASN: 0
 # TOTAL: 38
 
 DOMAIN,slife.xy-asia.com

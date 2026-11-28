@@ -1,7 +1,7 @@
 # NAME: Microsoft
 # DESC: Microsoft / Azure / Xbox / Office（剔除 akadns/edgesuite/optimizely/helpshift 与 GitHub 重复项）
 # UPDATED: 2026-11-29
-# PLATFORM: Surge (Non-IP Rule-Set, supports extended-matching)
+# PLATFORM: Surge (Native Rule-Set, supports extended-matching)
 # DOMAIN: 2
 # DOMAIN-SUFFIX: 717
 # DOMAIN-WILDCARD: 0
@@ -9,6 +9,9 @@
 # USER-AGENT: 2
 # URL-REGEX: 0
 # PROCESS-NAME: 0
+# IP-CIDR: 0
+# IP-CIDR6: 0
+# IP-ASN: 0
 # TOTAL: 726
 
 DOMAIN,aurora-customization-usw2.lithium.com

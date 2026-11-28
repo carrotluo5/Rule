@@ -1,7 +1,7 @@
 # NAME: BiliBili
 # DESC: Bilibili 大陆主站与流媒体（剔除失效 MCDN 节点、国际版与 smtcdns.net）
 # UPDATED: 2026-11-29
-# PLATFORM: Surge (Non-IP Rule-Set, supports extended-matching)
+# PLATFORM: Surge (Native Rule-Set, supports extended-matching)
 # DOMAIN: 0
 # DOMAIN-SUFFIX: 62
 # DOMAIN-WILDCARD: 0
@@ -9,7 +9,10 @@
 # USER-AGENT: 0
 # URL-REGEX: 0
 # PROCESS-NAME: 0
-# TOTAL: 62
+# IP-CIDR: 7
+# IP-CIDR6: 0
+# IP-ASN: 0
+# TOTAL: 69
 
 DOMAIN-SUFFIX,acg.tv
 DOMAIN-SUFFIX,acgvideo.com
@@ -73,3 +76,10 @@ DOMAIN-SUFFIX,updream.cn
 DOMAIN-SUFFIX,upos-hz-mirrorakam.akamaized.net
 DOMAIN-SUFFIX,uposdash-302-bilivideo.yfcdn.net
 DOMAIN-SUFFIX,yo9.com
+IP-CIDR,106.75.74.76/32,no-resolve
+IP-CIDR,111.206.25.147/32,no-resolve
+IP-CIDR,119.3.238.64/32,no-resolve
+IP-CIDR,120.92.108.182/32,no-resolve
+IP-CIDR,120.92.113.99/32,no-resolve
+IP-CIDR,120.92.153.217/32,no-resolve
+IP-CIDR,134.175.207.130/32,no-resolve

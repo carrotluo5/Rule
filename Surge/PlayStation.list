@@ -1,7 +1,7 @@
 # NAME: PlayStation
 # DESC: PlayStation 海外商店与 PSN 服务（排除国行域名）
 # UPDATED: 2026-11-29
-# PLATFORM: Surge (Non-IP Rule-Set, supports extended-matching)
+# PLATFORM: Surge (Native Rule-Set, supports extended-matching)
 # DOMAIN: 0
 # DOMAIN-SUFFIX: 6
 # DOMAIN-WILDCARD: 0
@@ -9,6 +9,9 @@
 # USER-AGENT: 0
 # URL-REGEX: 0
 # PROCESS-NAME: 0
+# IP-CIDR: 0
+# IP-CIDR6: 0
+# IP-ASN: 0
 # TOTAL: 6
 
 DOMAIN-SUFFIX,playstation

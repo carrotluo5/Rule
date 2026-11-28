@@ -1,7 +1,7 @@
 # NAME: MetaAI
 # DESC: Meta AI / Llama / Muse（剔除无关 atmeta.com 等通用账号后缀）
 # UPDATED: 2026-11-29
-# PLATFORM: Surge (Non-IP Rule-Set, supports extended-matching)
+# PLATFORM: Surge (Native Rule-Set, supports extended-matching)
 # DOMAIN: 4
 # DOMAIN-SUFFIX: 6
 # DOMAIN-WILDCARD: 0
@@ -9,6 +9,9 @@
 # USER-AGENT: 0
 # URL-REGEX: 0
 # PROCESS-NAME: 0
+# IP-CIDR: 0
+# IP-CIDR6: 0
+# IP-ASN: 0
 # TOTAL: 10
 
 DOMAIN,ai.developer.meta.com

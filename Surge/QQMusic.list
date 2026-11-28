@@ -1,7 +1,7 @@
 # NAME: QQMusic
 # DESC: QQ 音乐核心域名
 # UPDATED: 2026-11-29
-# PLATFORM: Surge (Non-IP Rule-Set, supports extended-matching)
+# PLATFORM: Surge (Native Rule-Set, supports extended-matching)
 # DOMAIN: 1
 # DOMAIN-SUFFIX: 6
 # DOMAIN-WILDCARD: 0
@@ -9,6 +9,9 @@
 # USER-AGENT: 0
 # URL-REGEX: 0
 # PROCESS-NAME: 0
+# IP-CIDR: 0
+# IP-CIDR6: 0
+# IP-ASN: 0
 # TOTAL: 7
 
 DOMAIN,aqqmusic.tc.qq.com
