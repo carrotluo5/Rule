@@ -1,0 +1,46 @@
+# NAME: Lan
+# DESC: 局域网、本机回环与内网路由保留地址（明确排除 198.18.0.0/15 Fake-IP 段）
+# UPDATED: 2026-11-29
+# PLATFORM: Loon ([Remote Rule])
+# DOMAIN: 0
+# DOMAIN-SUFFIX: 15
+# DOMAIN-KEYWORD: 0
+# USER-AGENT: 0
+# URL-REGEX: 0
+# IP-CIDR: 13
+# IP-CIDR6: 4
+# IP-ASN: 0
+# TOTAL: 32
+
+DOMAIN-SUFFIX,hiwifi.com
+DOMAIN-SUFFIX,home.arpa
+DOMAIN-SUFFIX,internal
+DOMAIN-SUFFIX,invalid
+DOMAIN-SUFFIX,lan
+DOMAIN-SUFFIX,local
+DOMAIN-SUFFIX,localhost
+DOMAIN-SUFFIX,miwifi.com
+DOMAIN-SUFFIX,peiluyou.com
+DOMAIN-SUFFIX,phicomm.me
+DOMAIN-SUFFIX,repeater.asus.com
+DOMAIN-SUFFIX,router.asus.com
+DOMAIN-SUFFIX,tendawifi.com
+DOMAIN-SUFFIX,test
+DOMAIN-SUFFIX,tplogin.cn
+IP-CIDR,0.0.0.0/8,no-resolve
+IP-CIDR,10.0.0.0/8,no-resolve
+IP-CIDR,100.64.0.0/10,no-resolve
+IP-CIDR,127.0.0.0/8,no-resolve
+IP-CIDR,169.254.0.0/16,no-resolve
+IP-CIDR,172.16.0.0/12,no-resolve
+IP-CIDR,192.0.0.0/24,no-resolve
+IP-CIDR,192.0.2.0/24,no-resolve
+IP-CIDR,192.168.0.0/16,no-resolve
+IP-CIDR,198.51.100.0/24,no-resolve
+IP-CIDR,203.0.113.0/24,no-resolve
+IP-CIDR,224.0.0.0/4,no-resolve
+IP-CIDR,255.255.255.255/32,no-resolve
+IP-CIDR6,::1/128,no-resolve
+IP-CIDR6,fc00::/7,no-resolve
+IP-CIDR6,fe80::/10,no-resolve
+IP-CIDR6,ff00::/8,no-resolve

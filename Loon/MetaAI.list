@@ -1,0 +1,24 @@
+# NAME: MetaAI
+# DESC: Meta AI / Llama / Muse（剔除无关 atmeta.com 等通用账号后缀）
+# UPDATED: 2026-11-29
+# PLATFORM: Loon ([Remote Rule])
+# DOMAIN: 4
+# DOMAIN-SUFFIX: 6
+# DOMAIN-KEYWORD: 0
+# USER-AGENT: 0
+# URL-REGEX: 0
+# IP-CIDR: 0
+# IP-CIDR6: 0
+# IP-ASN: 0
+# TOTAL: 10
+
+DOMAIN,ai.developer.meta.com
+DOMAIN,ai.meta.com
+DOMAIN,aidemos.meta.com
+DOMAIN,llama.developer.meta.com
+DOMAIN-SUFFIX,llama.com
+DOMAIN-SUFFIX,llamameta.net
+DOMAIN-SUFFIX,meta.ai
+DOMAIN-SUFFIX,metaaiusercontent.com
+DOMAIN-SUFFIX,metaaivm.com
+DOMAIN-SUFFIX,muse.ai

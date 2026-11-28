@@ -1,0 +1,10 @@
+# NAME: GitHub
+# DESC: GitHub / Copilot / npm / ghcr（剔除无关 sourcegraph.com 与阿里云镜像）
+# UPDATED: 2026-11-29
+# PLATFORM: Mihomo (behavior: classical, format: text)
+# DOMAIN-WILDCARD: 0
+# DOMAIN-KEYWORD: 1
+# IP-ASN: 0
+# TOTAL: 1
+
+DOMAIN-KEYWORD,github

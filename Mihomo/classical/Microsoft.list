@@ -1,0 +1,14 @@
+# NAME: Microsoft
+# DESC: Microsoft / Azure / Xbox / Office（剔除 akadns/edgesuite/optimizely/helpshift 与 GitHub 重复项）
+# UPDATED: 2026-11-29
+# PLATFORM: Mihomo (behavior: classical, format: text)
+# DOMAIN-WILDCARD: 0
+# DOMAIN-KEYWORD: 5
+# IP-ASN: 0
+# TOTAL: 5
+
+DOMAIN-KEYWORD,1drv
+DOMAIN-KEYWORD,hotmail
+DOMAIN-KEYWORD,microsoft
+DOMAIN-KEYWORD,onedrive
+DOMAIN-KEYWORD,skydrive

@@ -1,0 +1,15 @@
+# NAME: Telegram
+# DESC: Telegram 域名与经 CIDR 归并的官方 IP / ASN
+# UPDATED: 2026-11-29
+# PLATFORM: Mihomo (behavior: classical, format: text)
+# DOMAIN-WILDCARD: 0
+# DOMAIN-KEYWORD: 1
+# IP-ASN: 5
+# TOTAL: 6
+
+DOMAIN-KEYWORD,telegram
+IP-ASN,44907,no-resolve
+IP-ASN,59930,no-resolve
+IP-ASN,62014,no-resolve
+IP-ASN,62041,no-resolve
+IP-ASN,211157,no-resolve

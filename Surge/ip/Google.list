@@ -1,0 +1,11 @@
+# NAME: Google
+# DESC: Google 搜索、GCP、Firebase、Play 与 Gstatic（排除上方 Gemini / YouTube 重复项）
+# UPDATED: 2026-11-29
+# PLATFORM: Surge (IP/ASN Rule-Set)
+# IP-CIDR: 2
+# IP-CIDR6: 0
+# IP-ASN: 0
+# TOTAL: 2
+
+IP-CIDR,74.125.0.0/16,no-resolve
+IP-CIDR,173.194.0.0/16,no-resolve

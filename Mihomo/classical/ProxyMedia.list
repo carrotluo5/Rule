@@ -1,0 +1,30 @@
+# NAME: ProxyMedia
+# DESC: 海外流媒体（剔除 Apple/YouTube 重复项与通用 Sentry/Optimizely/AWS 区域后缀）
+# UPDATED: 2026-11-29
+# PLATFORM: Mihomo (behavior: classical, format: text)
+# DOMAIN-WILDCARD: 6
+# DOMAIN-KEYWORD: 15
+# IP-ASN: 0
+# TOTAL: 21
+
+DOMAIN-WILDCARD,*-spotify-*
+DOMAIN-WILDCARD,*.spotify.com.*
+DOMAIN-WILDCARD,*abematv.akamaized.net
+DOMAIN-WILDCARD,apiproxy-device-prod-nlb-*.amazonaws.com
+DOMAIN-WILDCARD,dualstack.apiproxy-*.amazonaws.com
+DOMAIN-WILDCARD,spotify.com.*
+DOMAIN-KEYWORD,avoddashs
+DOMAIN-KEYWORD,bbcfmt
+DOMAIN-KEYWORD,hbogoasia
+DOMAIN-KEYWORD,japonx
+DOMAIN-KEYWORD,japronx
+DOMAIN-KEYWORD,jooxweb-api
+DOMAIN-KEYWORD,netflixdnstest
+DOMAIN-KEYWORD,nivod
+DOMAIN-KEYWORD,nowtv100
+DOMAIN-KEYWORD,olevod
+DOMAIN-KEYWORD,rthklive
+DOMAIN-KEYWORD,tiktokcdn
+DOMAIN-KEYWORD,ttvnw
+DOMAIN-KEYWORD,uk-live
+DOMAIN-KEYWORD,voddazn

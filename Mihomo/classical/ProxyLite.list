@@ -1,0 +1,23 @@
+# NAME: ProxyLite
+# DESC: 海外常用与易漏出 FINAL 的服务兜底（剔除共享 CDN、CA、CN IP 与宽泛 AWS 网段）
+# UPDATED: 2026-11-29
+# PLATFORM: Mihomo (behavior: classical, format: text)
+# DOMAIN-WILDCARD: 2
+# DOMAIN-KEYWORD: 12
+# IP-ASN: 0
+# TOTAL: 14
+
+DOMAIN-WILDCARD,*.pinterest.*
+DOMAIN-WILDCARD,pinterest.*
+DOMAIN-KEYWORD,appledaily
+DOMAIN-KEYWORD,avtb
+DOMAIN-KEYWORD,beetalk
+DOMAIN-KEYWORD,dlercloud
+DOMAIN-KEYWORD,dropbox
+DOMAIN-KEYWORD,facebook
+DOMAIN-KEYWORD,fbcdn
+DOMAIN-KEYWORD,instagram
+DOMAIN-KEYWORD,paypal
+DOMAIN-KEYWORD,sci-hub
+DOMAIN-KEYWORD,twitter
+DOMAIN-KEYWORD,whatsapp

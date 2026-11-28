@@ -1,0 +1,12 @@
+# NAME: ChatGPT
+# DESC: OpenAI / ChatGPT / Sora / Codex（剔除 Stripe、Sentry、Auth0 等共享 SaaS 后缀）
+# UPDATED: 2026-11-29
+# PLATFORM: Mihomo (behavior: classical, format: text)
+# DOMAIN-WILDCARD: 1
+# DOMAIN-KEYWORD: 1
+# IP-ASN: 1
+# TOTAL: 3
+
+DOMAIN-WILDCARD,chatgpt-async-webps-prod*
+DOMAIN-KEYWORD,openai
+IP-ASN,401518,no-resolve

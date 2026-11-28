@@ -1,0 +1,35 @@
+# NAME: SteamCN
+# DESC: Steam 国区商店、完美世界代理与国内下载 CDN（保留现有直连范围）
+# UPDATED: 2026-11-29
+# PLATFORM: Loon ([Remote Rule])
+# DOMAIN: 11
+# DOMAIN-SUFFIX: 10
+# DOMAIN-KEYWORD: 0
+# USER-AGENT: 0
+# URL-REGEX: 0
+# IP-CIDR: 0
+# IP-CIDR6: 0
+# IP-ASN: 0
+# TOTAL: 21
+
+DOMAIN,csgo.wmsj.cn
+DOMAIN,dl.steam.clngaa.com
+DOMAIN,dl.steam.ksyna.com
+DOMAIN,dota2.wmsj.cn
+DOMAIN,st.dl.bscstorage.net
+DOMAIN,st.dl.eccdnx.com
+DOMAIN,st.dl.pinyuncloud.com
+DOMAIN,steampowered.com.8686c.com
+DOMAIN,steamstatic.com.8686c.com
+DOMAIN,wmsjsteam.com
+DOMAIN,xz.pphimalayanrt.com
+DOMAIN-SUFFIX,cm.steampowered.com
+DOMAIN-SUFFIX,csgo.com.cn
+DOMAIN-SUFFIX,dota2.com.cn
+DOMAIN-SUFFIX,lv.queniujq.cn
+DOMAIN-SUFFIX,queniuqe.com
+DOMAIN-SUFFIX,steamchina.com
+DOMAIN-SUFFIX,steamcontent.com
+DOMAIN-SUFFIX,steamcontent.tnkjmec.com
+DOMAIN-SUFFIX,steamserver.net
+DOMAIN-SUFFIX,steamusercontent.com

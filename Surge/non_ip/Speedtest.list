@@ -1,0 +1,45 @@
+# NAME: Speedtest
+# DESC: 全球测速核心域名（剔除过期单节点 FQDN、mensura.cdn-apple.com 与国内节点）
+# UPDATED: 2026-11-29
+# PLATFORM: Surge (Non-IP Rule-Set, supports extended-matching)
+# DOMAIN: 1
+# DOMAIN-SUFFIX: 30
+# DOMAIN-WILDCARD: 0
+# DOMAIN-KEYWORD: 0
+# USER-AGENT: 1
+# URL-REGEX: 0
+# PROCESS-NAME: 0
+# TOTAL: 32
+
+DOMAIN,www.speedtest.net.cdn.cloudflare.net
+DOMAIN-SUFFIX,bandwidthplace.co
+DOMAIN-SUFFIX,bandwidthplace.com
+DOMAIN-SUFFIX,cdnst.net
+DOMAIN-SUFFIX,cellmaps.com
+DOMAIN-SUFFIX,ekahau.cloud
+DOMAIN-SUFFIX,ekahau.com
+DOMAIN-SUFFIX,fast.com
+DOMAIN-SUFFIX,librespeed.org
+DOMAIN-SUFFIX,nperf.com
+DOMAIN-SUFFIX,ookla-speedtest-central.hgconair.hgc.com.hk
+DOMAIN-SUFFIX,ookla.com
+DOMAIN-SUFFIX,ooklaserver.net
+DOMAIN-SUFFIX,openspeedtest.com
+DOMAIN-SUFFIX,openspeedtest.org
+DOMAIN-SUFFIX,pingtest.net
+DOMAIN-SUFFIX,rootmetrics.com
+DOMAIN-SUFFIX,speed.cloudflare.com
+DOMAIN-SUFFIX,speed.dler.io
+DOMAIN-SUFFIX,speedtest.app
+DOMAIN-SUFFIX,speedtest.cc
+DOMAIN-SUFFIX,speedtest.co
+DOMAIN-SUFFIX,speedtest.ee
+DOMAIN-SUFFIX,speedtest.in
+DOMAIN-SUFFIX,speedtest.me
+DOMAIN-SUFFIX,speedtest.net
+DOMAIN-SUFFIX,speedtest.ng
+DOMAIN-SUFFIX,speedtest.tv
+DOMAIN-SUFFIX,speedtestcustom.com
+DOMAIN-SUFFIX,testmy.net
+DOMAIN-SUFFIX,webtest.net
+USER-AGENT,SpeedTest*

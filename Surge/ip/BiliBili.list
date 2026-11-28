@@ -1,0 +1,17 @@
+# NAME: BiliBili
+# DESC: Bilibili 大陆主站与流媒体（剔除失效 MCDN 节点、国际版与 smtcdns.net）
+# UPDATED: 2026-11-29
+# PLATFORM: Surge (IP/ASN Rule-Set)
+# NOTE: Place in the bottom IP section before GEOIP,CN without ,no-resolve (reuses the same DNS lookup as GEOIP,CN with zero extra DNS cost).
+# IP-CIDR: 7
+# IP-CIDR6: 0
+# IP-ASN: 0
+# TOTAL: 7
+
+IP-CIDR,106.75.74.76/32
+IP-CIDR,111.206.25.147/32
+IP-CIDR,119.3.238.64/32
+IP-CIDR,120.92.108.182/32
+IP-CIDR,120.92.113.99/32
+IP-CIDR,120.92.153.217/32
+IP-CIDR,134.175.207.130/32

@@ -1,0 +1,27 @@
+# NAME: Lan
+# DESC: 局域网、本机回环与内网路由保留地址（明确排除 198.18.0.0/15 Fake-IP 段）
+# UPDATED: 2026-11-29
+# PLATFORM: Surge (IP/ASN Rule-Set)
+# NOTE: Reference at top of [Rule] WITH ,no-resolve (RULE-SET,...,DIRECT,no-resolve) and at bottom before GEOIP,CN WITHOUT ,no-resolve to catch domains resolving to LAN IPs.
+# IP-CIDR: 13
+# IP-CIDR6: 4
+# IP-ASN: 0
+# TOTAL: 17
+
+IP-CIDR,0.0.0.0/8
+IP-CIDR,10.0.0.0/8
+IP-CIDR,100.64.0.0/10
+IP-CIDR,127.0.0.0/8
+IP-CIDR,169.254.0.0/16
+IP-CIDR,172.16.0.0/12
+IP-CIDR,192.0.0.0/24
+IP-CIDR,192.0.2.0/24
+IP-CIDR,192.168.0.0/16
+IP-CIDR,198.51.100.0/24
+IP-CIDR,203.0.113.0/24
+IP-CIDR,224.0.0.0/4
+IP-CIDR,255.255.255.255/32
+IP-CIDR6,::1/128
+IP-CIDR6,fc00::/7
+IP-CIDR6,fe80::/10
+IP-CIDR6,ff00::/8

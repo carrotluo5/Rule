@@ -1,0 +1,10 @@
+# NAME: YouTube
+# DESC: YouTube 网页、视频流与 API（剔除通用 gvt1.com / gvt2.com，交由 Google 组接管）
+# UPDATED: 2026-11-29
+# PLATFORM: Mihomo (behavior: classical, format: text)
+# DOMAIN-WILDCARD: 0
+# DOMAIN-KEYWORD: 1
+# IP-ASN: 0
+# TOTAL: 1
+
+DOMAIN-KEYWORD,youtube

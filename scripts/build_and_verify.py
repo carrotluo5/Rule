@@ -1,37 +1,71 @@
 #!/usr/bin/env python3
-"""Build and verify universal Surge / Loon / Mihomo `.list` rulesets.
+"""Build and verify native Surge, Loon, and Mihomo rulesets from one canonical model.
 
-Generates the 25 active rulesets used in the user's network topology under
-`rule/<Name>.list`, validates cross-client syntax compatibility, runs a
-regression routing matrix, invokes `surge-cli --check` against a temporary
-cloned profile, and replays today's real Surge traffic logs to audit diffs.
+Generates three zero-compromise platform directories:
+  - `Surge/non_ip/*.list` (25) + `Surge/ip/*.list` (12)
+  - `Loon/*.list` (25)
+  - `Mihomo/domain/*.mrs` (25) + `Mihomo/ip/*.mrs` (12) + `Mihomo/classical/*.list` (11)
+
+Validates all artifacts across 5 assertions:
+  A. Per-platform syntax, binary magic, no-resolve, and Fake-IP exclusion checks
+  B. Multi-platform regression & anti-hijack matrix (domains, IPs, wildcards, UAs, processes)
+  C. Offline Surge engine verification (`surge-cli --check` on temporary cloned profile)
+  D. Offline Mihomo engine verification (`mihomo -t` + live provider load check via API)
+  E. Live Surge `this-month` traffic replay & cross-platform consistency audit
 """
 
 from __future__ import annotations
 
 import hashlib
 import ipaddress
+import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import tempfile
+import time
 import urllib.request
-from collections import Counter, defaultdict
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
 from typing import Iterable
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-RULE_DIR = REPO_ROOT / "rule"
+SURGE_DIR = REPO_ROOT / "Surge"
+SURGE_NON_IP_DIR = SURGE_DIR / "non_ip"
+SURGE_IP_DIR = SURGE_DIR / "ip"
+LOON_DIR = REPO_ROOT / "Loon"
+MIHOMO_DIR = REPO_ROOT / "Mihomo"
+MIHOMO_DOMAIN_DIR = MIHOMO_DIR / "domain"
+MIHOMO_IP_DIR = MIHOMO_DIR / "ip"
+MIHOMO_CLASSICAL_DIR = MIHOMO_DIR / "classical"
+
 CACHE_DIR = REPO_ROOT / ".cache"
 SURGE_CACHE_DIR = Path.home() / "Library/Caches/com.nssurge.surge-mac/External Resource"
 SURGE_PROFILE = Path.home() / "Library/Application Support/Surge/Profiles/MegumiKato.conf"
 SURGE_CLI = Path("/Applications/Surge.app/Contents/Applications/surge-cli")
 
-VALID_TYPES = ("DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD", "IP-CIDR", "IP-CIDR6", "IP-ASN")
-TYPE_ORDER = {t: i for i, t in enumerate(VALID_TYPES)}
+ZSTD_MAGIC = b"\x28\xb5\x2f\xfd"
+FAKE_IP_POOL = ipaddress.ip_network("198.18.0.0/15")
+
+# IP sets in Surge that are evaluated without per-line `,no-resolve` in bottom IP section
+# (Lan is referenced twice in Surge: top WITH `,no-resolve`, bottom WITHOUT `,no-resolve`).
+SURGE_RESOLVABLE_IP_SETS = {"Lan", "Apple", "BiliBili"}
+
+ALL_PLATFORMS = ("surge", "loon", "mihomo")
+
+INGESTABLE_TYPES = (
+    "DOMAIN",
+    "DOMAIN-SUFFIX",
+    "DOMAIN-WILDCARD",
+    "DOMAIN-KEYWORD",
+    "IP-CIDR",
+    "IP-CIDR6",
+    "IP-ASN",
+)
 
 # Ordered evaluation chain matching MegumiKato.conf [Rule] and fnOS mihomo config.tmpl.
 # Format: (ruleset_name, target_policy)
@@ -92,6 +126,34 @@ DESCRIPTIONS: dict[str, str] = {
 }
 
 
+def wildcard_to_regex(pattern: str) -> re.Pattern[str]:
+    """Translate Surge/Mihomo glob wildcard (`*` crosses dots, `?` matches 1 char) to regex."""
+    parts = ["^"]
+    for ch in pattern.lower():
+        if ch == "*":
+            parts.append(".*")
+        elif ch == "?":
+            parts.append(".")
+        else:
+            parts.append(re.escape(ch))
+    parts.append("$")
+    return re.compile("".join(parts))
+
+
+def find_mihomo_bin() -> Path:
+    """Locate the mihomo CLI binary."""
+    for candidate in (
+        shutil.which("mihomo"),
+        "/opt/homebrew/bin/mihomo",
+        "/usr/local/bin/mihomo",
+    ):
+        if candidate and Path(candidate).is_file():
+            return Path(candidate)
+    raise FileNotFoundError(
+        "mihomo CLI binary not found. Install it first via: brew install mihomo"
+    )
+
+
 class SourceFetcher:
     """Fetch upstream rule sources with local Surge cache and `.cache/` fallback."""
 
@@ -121,7 +183,7 @@ class SourceFetcher:
 
         req = urllib.request.Request(
             url,
-            headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X) RuleBuilder/1.0"},
+            headers={"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X) RuleBuilder/2.0"},
         )
         with urllib.request.urlopen(req, timeout=20) as resp:
             text = resp.read().decode("utf-8-sig")
@@ -149,19 +211,24 @@ class SourceFetcher:
 
 
 class RuleSet:
-    """Normalized, deduplicated, cross-client-compatible classical ruleset."""
+    """Canonical curated ruleset supporting native Surge, Loon, and Mihomo rendering."""
 
     def __init__(self, name: str) -> None:
         self.name = name
         self.domains: set[str] = set()
         self.suffixes: set[str] = set()
         self.keywords: set[str] = set()
+        self.wildcards: set[str] = set()
+        self.wildcard_upgrades: dict[str, list[str]] = {}
+        self.user_agents: set[str] = set()
+        self.url_regexes: set[str] = set()
+        self.process_names: set[str] = set()
         self.cidrs4: list[ipaddress.IPv4Network] = []
         self.cidrs6: list[ipaddress.IPv6Network] = []
         self.asns: set[int] = set()
 
     def add_entry(self, rule_type: str, value: str) -> None:
-        """Add a normalized rule entry if its type is part of the 6 cross-client primitives."""
+        """Add a normalized rule entry."""
         val = value.strip()
         if not val:
             return
@@ -177,6 +244,16 @@ class RuleSet:
             k = val.lower()
             if k:
                 self.keywords.add(k)
+        elif rule_type == "DOMAIN-WILDCARD":
+            w = val.lower()
+            if w:
+                self.wildcards.add(w)
+        elif rule_type == "USER-AGENT":
+            self.user_agents.add(val)
+        elif rule_type == "URL-REGEX":
+            self.url_regexes.add(val)
+        elif rule_type == "PROCESS-NAME":
+            self.process_names.add(val)
         elif rule_type == "IP-CIDR":
             net = ipaddress.ip_network(val, strict=False)
             if isinstance(net, ipaddress.IPv4Network):
@@ -193,6 +270,12 @@ class RuleSet:
             if val.isdigit():
                 self.asns.add(int(val))
 
+    def add_wildcard_upgrade(self, legacy_keyword: str, patterns: list[str]) -> None:
+        """Register precise DOMAIN-WILDCARD replacements for Surge/Mihomo while keeping keyword for Loon."""
+        kw = legacy_keyword.lower()
+        assert kw in self.keywords, f"{self.name}: upgrade target keyword {kw!r} not in keywords"
+        self.wildcard_upgrades[kw] = [p.lower() for p in patterns]
+
     def ingest_surge_lines(
         self,
         lines: Iterable[str],
@@ -203,7 +286,7 @@ class RuleSet:
         exclude_cidrs: set[str] | None = None,
         exclude_asns: set[int] | None = None,
     ) -> None:
-        """Parse Surge/Loon `.list` lines, ignoring comments and unsupported primitives."""
+        """Parse Surge/Loon `.list` lines, retaining curated base primitives."""
         ex_d = exclude_domains or set()
         ex_s = exclude_suffixes or set()
         ex_k = exclude_keywords or set()
@@ -216,7 +299,7 @@ class RuleSet:
                 continue
             parts = [p.strip() for p in line.split(",")]
             rtype = parts[0].upper()
-            if rtype not in VALID_TYPES or len(parts) < 2:
+            if rtype not in INGESTABLE_TYPES or len(parts) < 2:
                 continue
             val = parts[1]
             val_l = val.lower().lstrip("+.")
@@ -283,9 +366,15 @@ class RuleSet:
                     self.add_entry("DOMAIN", d)
 
     def remove_domains_covered_by(self, other: RuleSet) -> None:
-        """Remove exact/suffix entries in `self` that are already covered by `other`."""
-        self.domains = {d for d in self.domains if not other.matches_domain(d)}
-        self.suffixes = {s for s in self.suffixes if not other.matches_domain(s)}
+        """Remove exact/suffix entries in `self` covered by `other` on ALL platforms."""
+        self.domains = {
+            d for d in self.domains
+            if not all(other.matches_domain(d, p) for p in ALL_PLATFORMS)
+        }
+        self.suffixes = {
+            s for s in self.suffixes
+            if not all(other.matches_domain(s, p) for p in ALL_PLATFORMS)
+        }
 
     def remove_cidrs_covered_by(self, other: RuleSet) -> None:
         """Remove IPv4/IPv6 networks in `self` that are subnets of any network in `other`."""
@@ -294,7 +383,6 @@ class RuleSet:
 
     def normalize(self) -> None:
         """Deduplicate subdomains covered by parent suffixes and collapse CIDR ranges."""
-        # Keep only minimal DOMAIN-SUFFIX entries (drop child suffixes covered by a parent suffix).
         ordered_suffixes = sorted(self.suffixes, key=lambda s: (s.count("."), s))
         kept_suffixes: set[str] = set()
         for s in ordered_suffixes:
@@ -304,7 +392,6 @@ class RuleSet:
             kept_suffixes.add(s)
         self.suffixes = kept_suffixes
 
-        # Drop DOMAIN entries already covered by any DOMAIN-SUFFIX in the same set.
         kept_domains: set[str] = set()
         for d in self.domains:
             labels = d.split(".")
@@ -313,12 +400,36 @@ class RuleSet:
             kept_domains.add(d)
         self.domains = kept_domains
 
-        # Collapse overlapping/adjacent IPv4 and IPv6 networks.
         self.cidrs4 = list(ipaddress.collapse_addresses(self.cidrs4))
         self.cidrs6 = list(ipaddress.collapse_addresses(self.cidrs6))
 
-    def matches_domain(self, domain: str) -> bool:
-        """Evaluate whether a hostname matches this ruleset's domain/suffix/keyword rules."""
+    def effective_wildcards(self, platform: str) -> list[str]:
+        """Return active DOMAIN-WILDCARD patterns for `platform`."""
+        if platform == "loon":
+            return []
+        pats = set(self.wildcards)
+        for kw in self.keywords:
+            if kw in self.wildcard_upgrades:
+                pats.update(self.wildcard_upgrades[kw])
+        return sorted(pats)
+
+    def effective_keywords(self, platform: str) -> list[str]:
+        """Return active DOMAIN-KEYWORD terms for `platform`."""
+        if platform == "loon":
+            return sorted(self.keywords)
+        return sorted(kw for kw in self.keywords if kw not in self.wildcard_upgrades)
+
+    def has_ip_or_asn(self) -> bool:
+        return bool(self.cidrs4 or self.cidrs6 or self.asns)
+
+    def has_cidrs(self) -> bool:
+        return bool(self.cidrs4 or self.cidrs6)
+
+    def has_mihomo_classical(self) -> bool:
+        return bool(self.effective_wildcards("mihomo") or self.effective_keywords("mihomo") or self.asns)
+
+    def matches_domain(self, domain: str, platform: str = "surge") -> bool:
+        """Evaluate whether a hostname matches this ruleset's domain rules on `platform`."""
         d = domain.lower().strip(".")
         if d in self.domains:
             return True
@@ -326,10 +437,26 @@ class RuleSet:
         for i in range(len(labels)):
             if ".".join(labels[i:]) in self.suffixes:
                 return True
-        for kw in self.keywords:
+        for w in self.effective_wildcards(platform):
+            if wildcard_to_regex(w).match(d):
+                return True
+        for kw in self.effective_keywords(platform):
             if kw in d:
                 return True
         return False
+
+    def matches_user_agent(self, ua: str, platform: str = "surge") -> bool:
+        """Evaluate whether a User-Agent matches this ruleset on `platform`."""
+        if platform not in ("surge", "loon"):
+            return False
+        ua_l = ua.lower()
+        return any(wildcard_to_regex(pat).match(ua_l) for pat in self.user_agents)
+
+    def matches_process(self, proc: str, platform: str = "surge") -> bool:
+        """Evaluate whether a macOS process name matches this ruleset on `platform`."""
+        if platform != "surge":
+            return False
+        return proc.lower() in {p.lower() for p in self.process_names}
 
     def matches_ip(self, ip_str: str) -> bool:
         """Evaluate whether an IP address matches this ruleset's CIDR rules."""
@@ -338,39 +465,145 @@ class RuleSet:
             return any(addr in net for net in self.cidrs4)
         return any(addr in net for net in self.cidrs6)
 
-    def render_entries(self) -> list[str]:
-        """Return deterministically sorted rule strings."""
-        out: list[str] = []
-        for d in sorted(self.domains):
-            out.append(f"DOMAIN,{d}")
-        for s in sorted(self.suffixes):
-            out.append(f"DOMAIN-SUFFIX,{s}")
-        for k in sorted(self.keywords):
-            out.append(f"DOMAIN-KEYWORD,{k}")
-        for n4 in sorted(self.cidrs4, key=lambda n: (int(n.network_address), n.prefixlen)):
-            out.append(f"IP-CIDR,{n4},no-resolve")
-        for n6 in sorted(self.cidrs6, key=lambda n: (int(n.network_address), n.prefixlen)):
-            out.append(f"IP-CIDR6,{n6},no-resolve")
-        for asn in sorted(self.asns):
-            out.append(f"IP-ASN,{asn},no-resolve")
-        return out
+    def sorted_cidrs4(self) -> list[ipaddress.IPv4Network]:
+        return sorted(self.cidrs4, key=lambda n: (int(n.network_address), n.prefixlen))
 
-    def render_file(self) -> str:
-        """Render complete `.list` file content with standardized header metadata."""
-        self.normalize()
-        entries = self.render_entries()
+    def sorted_cidrs6(self) -> list[ipaddress.IPv6Network]:
+        return sorted(self.cidrs6, key=lambda n: (int(n.network_address), n.prefixlen))
+
+    def render_surge_non_ip(self) -> str:
+        """Render `Surge/non_ip/<Name>.list`."""
+        wildcards = self.effective_wildcards("surge")
+        keywords = self.effective_keywords("surge")
+        entries: list[str] = (
+            [f"DOMAIN,{d}" for d in sorted(self.domains)]
+            + [f"DOMAIN-SUFFIX,{s}" for s in sorted(self.suffixes)]
+            + [f"DOMAIN-WILDCARD,{w}" for w in wildcards]
+            + [f"DOMAIN-KEYWORD,{k}" for k in keywords]
+            + [f"USER-AGENT,{ua}" for ua in sorted(self.user_agents)]
+            + [f"URL-REGEX,{rx}" for rx in sorted(self.url_regexes)]
+            + [f"PROCESS-NAME,{p}" for p in sorted(self.process_names)]
+        )
         desc = DESCRIPTIONS.get(self.name, self.name)
         header = [
             f"# NAME: {self.name}",
             f"# DESC: {desc}",
             f"# UPDATED: {date.today().isoformat()}",
-            "# FORMAT: Universal Classical Rule-Set (Surge / Loon / Mihomo)",
+            "# PLATFORM: Surge (Non-IP Rule-Set, supports extended-matching)",
             f"# DOMAIN: {len(self.domains)}",
             f"# DOMAIN-SUFFIX: {len(self.suffixes)}",
-            f"# DOMAIN-KEYWORD: {len(self.keywords)}",
-            f"# IP-CIDR: {len(self.cidrs4)}",
-            f"# IP-CIDR6: {len(self.cidrs6)}",
-            f"# IP-ASN: {len(self.asns)}",
+            f"# DOMAIN-WILDCARD: {len(wildcards)}",
+            f"# DOMAIN-KEYWORD: {len(keywords)}",
+            f"# USER-AGENT: {len(self.user_agents)}",
+            f"# URL-REGEX: {len(self.url_regexes)}",
+            f"# PROCESS-NAME: {len(self.process_names)}",
+            f"# TOTAL: {len(entries)}",
+            "",
+        ]
+        return "\n".join(header + entries) + "\n"
+
+    def render_surge_ip(self) -> str:
+        """Render `Surge/ip/<Name>.list`."""
+        resolvable = self.name in SURGE_RESOLVABLE_IP_SETS
+        suffix = "" if resolvable else ",no-resolve"
+        c4 = self.sorted_cidrs4()
+        c6 = self.sorted_cidrs6()
+        asns = sorted(self.asns)
+        entries: list[str] = (
+            [f"IP-CIDR,{n}{suffix}" for n in c4]
+            + [f"IP-CIDR6,{n}{suffix}" for n in c6]
+            + [f"IP-ASN,{a}{suffix}" for a in asns]
+        )
+        desc = DESCRIPTIONS.get(self.name, self.name)
+        header = [
+            f"# NAME: {self.name}",
+            f"# DESC: {desc}",
+            f"# UPDATED: {date.today().isoformat()}",
+            "# PLATFORM: Surge (IP/ASN Rule-Set)",
+        ]
+        if self.name == "Lan":
+            header.append(
+                "# NOTE: Reference at top of [Rule] WITH ,no-resolve (RULE-SET,...,DIRECT,no-resolve) "
+                "and at bottom before GEOIP,CN WITHOUT ,no-resolve to catch domains resolving to LAN IPs."
+            )
+        elif resolvable:
+            header.append(
+                "# NOTE: Place in the bottom IP section before GEOIP,CN without ,no-resolve "
+                "(reuses the same DNS lookup as GEOIP,CN with zero extra DNS cost)."
+            )
+        header.extend(
+            [
+                f"# IP-CIDR: {len(c4)}",
+                f"# IP-CIDR6: {len(c6)}",
+                f"# IP-ASN: {len(asns)}",
+                f"# TOTAL: {len(entries)}",
+                "",
+            ]
+        )
+        return "\n".join(header + entries) + "\n"
+
+    def render_loon(self) -> str:
+        """Render `Loon/<Name>.list`."""
+        keywords = self.effective_keywords("loon")
+        c4 = self.sorted_cidrs4()
+        c6 = self.sorted_cidrs6()
+        asns = sorted(self.asns)
+        entries: list[str] = (
+            [f"DOMAIN,{d}" for d in sorted(self.domains)]
+            + [f"DOMAIN-SUFFIX,{s}" for s in sorted(self.suffixes)]
+            + [f"DOMAIN-KEYWORD,{k}" for k in keywords]
+            + [f"USER-AGENT,{ua}" for ua in sorted(self.user_agents)]
+            + [f"URL-REGEX,{rx}" for rx in sorted(self.url_regexes)]
+            + [f"IP-CIDR,{n},no-resolve" for n in c4]
+            + [f"IP-CIDR6,{n},no-resolve" for n in c6]
+            + [f"IP-ASN,{a},no-resolve" for a in asns]
+        )
+        desc = DESCRIPTIONS.get(self.name, self.name)
+        header = [
+            f"# NAME: {self.name}",
+            f"# DESC: {desc}",
+            f"# UPDATED: {date.today().isoformat()}",
+            "# PLATFORM: Loon ([Remote Rule])",
+            f"# DOMAIN: {len(self.domains)}",
+            f"# DOMAIN-SUFFIX: {len(self.suffixes)}",
+            f"# DOMAIN-KEYWORD: {len(keywords)}",
+            f"# USER-AGENT: {len(self.user_agents)}",
+            f"# URL-REGEX: {len(self.url_regexes)}",
+            f"# IP-CIDR: {len(c4)}",
+            f"# IP-CIDR6: {len(c6)}",
+            f"# IP-ASN: {len(asns)}",
+            f"# TOTAL: {len(entries)}",
+            "",
+        ]
+        return "\n".join(header + entries) + "\n"
+
+    def render_mihomo_domain_source(self) -> list[str]:
+        """Return bare domain lines (`domain` and `+.suffix`) for `mihomo convert-ruleset domain text`."""
+        return sorted(self.domains) + [f"+.{s}" for s in sorted(self.suffixes)]
+
+    def render_mihomo_ip_source(self) -> list[str]:
+        """Return bare CIDR lines for `mihomo convert-ruleset ipcidr text`."""
+        return [str(n) for n in self.sorted_cidrs4()] + [str(n) for n in self.sorted_cidrs6()]
+
+    def render_mihomo_classical(self) -> str:
+        """Render `Mihomo/classical/<Name>.list` (residual non-MRS rules only)."""
+        wildcards = self.effective_wildcards("mihomo")
+        keywords = self.effective_keywords("mihomo")
+        asns = sorted(self.asns)
+        entries: list[str] = (
+            [f"DOMAIN-WILDCARD,{w}" for w in wildcards]
+            + [f"DOMAIN-KEYWORD,{k}" for k in keywords]
+            + [f"IP-ASN,{a},no-resolve" for a in asns]
+        )
+        desc = DESCRIPTIONS.get(self.name, self.name)
+        header = [
+            f"# NAME: {self.name}",
+            f"# DESC: {desc}",
+            f"# UPDATED: {date.today().isoformat()}",
+            "# PLATFORM: Mihomo (behavior: classical, format: text)",
+            f"# DOMAIN-WILDCARD: {len(wildcards)}",
+            f"# DOMAIN-KEYWORD: {len(keywords)}",
+            f"# IP-ASN: {len(asns)}",
             f"# TOTAL: {len(entries)}",
             "",
         ]
@@ -378,7 +611,7 @@ class RuleSet:
 
 
 def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
-    """Construct and curate all 25 active rulesets."""
+    """Construct, curate, and normalize all 25 active rulesets."""
     sets: dict[str, RuleSet] = {}
 
     # 1. Lan: Tailored to carrotluo5/Lan topology (excludes 198.18.0.0/15 Fake-IP pool)
@@ -430,6 +663,7 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
     chatgpt.add_entry("DOMAIN", "openai.auth0.com")
     chatgpt.add_entry("DOMAIN", "o33249.ingest.sentry.io")
     chatgpt.add_entry("DOMAIN", "o33249.ingest.us.sentry.io")
+    chatgpt.add_wildcard_upgrade("chatgpt-async-webps-prod", ["chatgpt-async-webps-prod*"])
     sets["ChatGPT"] = chatgpt
 
     # 3. Gemini (includes Google Antigravity & Cloud Code)
@@ -488,7 +722,6 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
     ]:
         speedtest.add_entry("DOMAIN-SUFFIX", s)
     speedtest.add_entry("DOMAIN", "www.speedtest.net.cdn.cloudflare.net")
-    # Also incorporate clean non-.cn entries from MetaCubeX speedtest lists
     for raw in fetcher.mcx("speedtest"):
         line = raw.strip().lower()
         if not line or line.startswith("#") or ".cn" in line or "mensura.cdn-apple.com" in line:
@@ -497,6 +730,7 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
             speedtest.add_entry("DOMAIN-SUFFIX", line[2:])
         elif "." in line:
             speedtest.add_entry("DOMAIN", line)
+    speedtest.add_entry("USER-AGENT", "SpeedTest*")
     sets["Speedtest"] = speedtest
 
     # 7. EHGallery
@@ -504,7 +738,7 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
     eh.ingest_surge_lines(fetcher.yfamilys("EHGallery"))
     sets["EHGallery"] = eh
 
-    # 8. Apple (curated SukkaW + genuine Apple domains from yfamilys/MCX, removing 2013 typo spam)
+    # 8. Apple (curated SukkaW + genuine Apple domains + curated User-Agent & macOS Process-Name)
     apple = RuleSet("Apple")
     apple_ex_domains = {"next.com"}
     apple_ex_suffixes = {"akadns.net", "digicert.com", "crashlytics.com", "next.com"}
@@ -576,7 +810,6 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
     for d in apple_specific_domains:
         apple.add_entry("DOMAIN", d)
 
-    # Pull clean country TLDs & Akamai/Edgekey Apple subdomains + IPv4/IPv6 from yfamilys/MCX
     for raw in fetcher.yfamilys("Apple") + [
         f"DOMAIN-SUFFIX,{l[2:]}" if l.startswith("+.") else f"DOMAIN,{l}"
         for l in (fetcher.mcx("apple") + fetcher.mcx("apple-cn") + fetcher.mcx("icloud"))
@@ -602,6 +835,14 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
                 or val in apple_specific_domains
             ):
                 apple.add_entry(rtype, val)
+
+    for ua in ["AppleNews*", "AppleTV*", "com.apple.news*", "com.apple.trustd*", "com.apple.tv*"]:
+        apple.add_entry("USER-AGENT", ua)
+    for proc in [
+        "com.apple.geod", "mapspushd", "com.apple.Maps", "apsd",
+        "fmfd", "findmydevice-user-agent", "CoreLocationAgent", "WeatherWidget",
+    ]:
+        apple.add_entry("PROCESS-NAME", proc)
     sets["Apple"] = apple
 
     # 9. YouTube (exclude shared gvt1.com & gvt2.com so Google.list catches them)
@@ -609,13 +850,14 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
     yt_ex_suffixes = {"gvt1.com", "gvt2.com"}
     yt.ingest_mcx_lines(fetcher.mcx("youtube"), exclude_suffixes=yt_ex_suffixes)
     yt.ingest_surge_lines(fetcher.yfamilys("YouTube"), exclude_suffixes=yt_ex_suffixes)
+    for ua in ["*youtube*", "YouTube*"]:
+        yt.add_entry("USER-AGENT", ua)
     sets["YouTube"] = yt
 
     # 10. Google (exclude exact duplicates already in Gemini or YouTube, while keeping parent suffixes)
     google = RuleSet("Google")
     google.ingest_mcx_lines(fetcher.mcx("google"))
     google.ingest_surge_lines(fetcher.yfamilys("Google"))
-    # Remove exact items already explicitly listed in Gemini or YouTube (keep broad suffixes like googleapis.com)
     for upper in (gemini, yt):
         google.domains -= upper.domains
         google.suffixes -= upper.suffixes
@@ -660,6 +902,8 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
     for ak in ["microsoft.com.akadns.net", "live.com.akadns.net", "office.com.akadns.net"]:
         ms.add_entry("DOMAIN-SUFFIX", ak)
     ms.remove_domains_covered_by(github)
+    for ua in ["Microsoft*", "OneDrive*"]:
+        ms.add_entry("USER-AGENT", ua)
     sets["Microsoft"] = ms
 
     # 13. Mozilla
@@ -838,6 +1082,12 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
         exclude_suffixes=pmedia_ex_suffixes,
         exclude_keywords={"youtube"},
     )
+    pmedia.add_wildcard_upgrade("-spotify-", ["*-spotify-*"])
+    pmedia.add_wildcard_upgrade("abematv.akamaized.net", ["*abematv.akamaized.net"])
+    pmedia.add_wildcard_upgrade("apiproxy-device-prod-nlb-", ["apiproxy-device-prod-nlb-*.amazonaws.com"])
+    pmedia.add_wildcard_upgrade("dualstack.apiproxy-", ["dualstack.apiproxy-*.amazonaws.com"])
+    pmedia.add_wildcard_upgrade("spotify.com", ["spotify.com.*", "*.spotify.com.*"])
+    pmedia.add_entry("DOMAIN-SUFFIX", "byspotify.com")
     sets["ProxyMedia"] = pmedia
 
     # 25. ProxyLite (clean CDN/CA/AWS/CN-IP/overlaps, add verified FINAL overseas domains)
@@ -850,14 +1100,12 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
     plite_ex_suffixes = set(plite_ex_domains)
     plite_ex_keywords = {"porn", "abema", "spotify", "telegram", "ttvnw", "uk-live", "1e100"}
     plite_ex_cidrs = {
-        # CN IPs wrongly listed in upstream ProxyLite
         "120.232.181.162/32", "120.241.147.226/32", "120.253.253.226/32",
         "120.253.255.34/32", "120.253.255.98/32", "120.253.255.162/32",
         "180.163.150.34/32", "180.163.150.162/32", "180.163.151.34/32",
         "180.163.151.162/32", "220.181.174.34/32", "220.181.174.162/32",
         "220.181.174.226/32", "203.208.39.0/24", "203.208.40.0/23",
         "203.208.43.0/24", "203.208.50.0/24",
-        # Broad shared AWS / CloudFront / IBM SoftLayer cloud ranges
         "13.32.0.0/15", "13.35.0.0/17", "13.251.24.0/24", "13.251.41.0/24",
         "18.184.0.0/15", "18.194.0.0/15", "18.208.0.0/13", "18.232.0.0/14",
         "34.224.0.0/12", "52.58.0.0/15", "52.74.0.0/16", "52.77.0.0/16",
@@ -875,8 +1123,6 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
         exclude_keywords=plite_ex_keywords,
         exclude_cidrs=plite_ex_cidrs,
     )
-
-    # Add DLsite ecosystem from MetaCubeX + verified overseas FINAL domains from Surge & fnOS
     plite.ingest_mcx_lines(fetcher.mcx("dlsite"))
     for s in [
         "dlsite.com", "dlsite.jp", "dlsite.org", "ci-en.jp", "chobit.cc", "vivion-bcs.com",
@@ -892,81 +1138,241 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
     ]:
         plite.add_entry("DOMAIN-SUFFIX", s)
 
-    # Deduplicate against all earlier rulesets so ProxyLite stays strictly lean and conflict-free
     for name, _ in EVAL_CHAIN[:-1]:
         plite.remove_domains_covered_by(sets[name])
         plite.remove_cidrs_covered_by(sets[name])
 
-    # Explicitly keep stripe.com / sentry.io / auth0.com / algolia.net / intercom.io / intercomcdn.com
-    # in ProxyLite (they were excluded from ChatGPT/Claude/ProxyMedia so they fall back to Proxies)
     for s in ["stripe.com", "sentry.io", "auth0.com", "algolia.net", "intercom.io", "intercomcdn.com"]:
         plite.add_entry("DOMAIN-SUFFIX", s)
 
+    plite.add_wildcard_upgrade(".pinterest.", ["*.pinterest.*", "pinterest.*"])
+    for ua in ["Duolingo*", "PayPal*", "WhatsApp*"]:
+        plite.add_entry("USER-AGENT", ua)
     sets["ProxyLite"] = plite
+
+    for name, _ in EVAL_CHAIN:
+        sets[name].normalize()
+
     return sets
 
 
-def evaluate_domain(domain: str, sets: dict[str, RuleSet]) -> tuple[str, str]:
-    """Simulate Surge/Mihomo top-down domain rule evaluation."""
+def _reset_dir(path: Path) -> None:
+    if path.exists():
+        shutil.rmtree(path)
+    path.mkdir(parents=True, exist_ok=True)
+
+
+def write_all_platforms(sets: dict[str, RuleSet], mihomo_bin: Path) -> None:
+    """Write native Surge/, Loon/, and Mihomo/ outputs cleanly."""
+    _reset_dir(SURGE_DIR)
+    SURGE_NON_IP_DIR.mkdir(parents=True, exist_ok=True)
+    SURGE_IP_DIR.mkdir(parents=True, exist_ok=True)
+    _reset_dir(LOON_DIR)
+    _reset_dir(MIHOMO_DIR)
+    MIHOMO_DOMAIN_DIR.mkdir(parents=True, exist_ok=True)
+    MIHOMO_IP_DIR.mkdir(parents=True, exist_ok=True)
+    MIHOMO_CLASSICAL_DIR.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(prefix="mihomo-build-") as tmpdir:
+        tmp_path = Path(tmpdir)
+        for name, _ in EVAL_CHAIN:
+            rs = sets[name]
+
+            # 1. Surge
+            (SURGE_NON_IP_DIR / f"{name}.list").write_text(rs.render_surge_non_ip(), encoding="utf-8")
+            if rs.has_ip_or_asn():
+                (SURGE_IP_DIR / f"{name}.list").write_text(rs.render_surge_ip(), encoding="utf-8")
+
+            # 2. Loon
+            (LOON_DIR / f"{name}.list").write_text(rs.render_loon(), encoding="utf-8")
+
+            # 3. Mihomo
+            dom_lines = rs.render_mihomo_domain_source()
+            assert dom_lines, f"{name}: empty domain list for Mihomo"
+            dom_src = tmp_path / f"{name}.domain.txt"
+            dom_src.write_text("\n".join(dom_lines) + "\n", encoding="utf-8")
+            subprocess.run(
+                [str(mihomo_bin), "convert-ruleset", "domain", "text", str(dom_src), str(MIHOMO_DOMAIN_DIR / f"{name}.mrs")],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+
+            if rs.has_cidrs():
+                ip_lines = rs.render_mihomo_ip_source()
+                ip_src = tmp_path / f"{name}.ip.txt"
+                ip_src.write_text("\n".join(ip_lines) + "\n", encoding="utf-8")
+                subprocess.run(
+                    [str(mihomo_bin), "convert-ruleset", "ipcidr", "text", str(ip_src), str(MIHOMO_IP_DIR / f"{name}.mrs")],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+
+            if rs.has_mihomo_classical():
+                (MIHOMO_CLASSICAL_DIR / f"{name}.list").write_text(
+                    rs.render_mihomo_classical(), encoding="utf-8"
+                )
+
+
+def evaluate_domain(domain: str, sets: dict[str, RuleSet], platform: str = "surge") -> tuple[str, str]:
+    """Simulate top-down domain rule evaluation for `platform`."""
     for name, policy in EVAL_CHAIN:
-        if sets[name].matches_domain(domain):
+        if sets[name].matches_domain(domain, platform=platform):
+            return name, policy
+    return "FINAL", "Proxies"
+
+
+def evaluate_user_agent(ua: str, sets: dict[str, RuleSet], platform: str = "surge") -> tuple[str, str]:
+    """Simulate top-down User-Agent evaluation for `platform`."""
+    for name, policy in EVAL_CHAIN:
+        if sets[name].matches_user_agent(ua, platform=platform):
+            return name, policy
+    return "FINAL", "Proxies"
+
+
+def evaluate_process(proc: str, sets: dict[str, RuleSet], platform: str = "surge") -> tuple[str, str]:
+    """Simulate top-down Process-Name evaluation for `platform`."""
+    for name, policy in EVAL_CHAIN:
+        if sets[name].matches_process(proc, platform=platform):
             return name, policy
     return "FINAL", "Proxies"
 
 
 def evaluate_ip(ip_str: str, sets: dict[str, RuleSet]) -> tuple[str, str]:
-    """Simulate Surge/Mihomo top-down IP rule evaluation (with no-resolve semantics)."""
+    """Simulate top-down IP rule evaluation."""
     for name, policy in EVAL_CHAIN:
         if sets[name].matches_ip(ip_str):
             return name, policy
     return "FINAL", "Proxies"
 
 
-def verify_syntax_and_format(written_files: list[Path]) -> None:
-    """Assertion A: Ensure 100% cross-client syntax purity across all 25 `.list` files."""
-    line_re = re.compile(r"^(DOMAIN|DOMAIN-SUFFIX|DOMAIN-KEYWORD|IP-CIDR|IP-CIDR6|IP-ASN),([^,\s]+)(?:,(no-resolve))?$")
-    assert len(written_files) == 25, f"Expected 25 files, got {len(written_files)}"
-    for path in written_files:
-        raw_bytes = path.read_bytes()
-        assert not raw_bytes.startswith(b"\xef\xbb\xbf"), f"BOM found in {path}"
-        text = raw_bytes.decode("utf-8")
-        assert "\r\n" not in text, f"CRLF found in {path}"
-        rule_count = 0
-        for lineno, line in enumerate(text.splitlines(), 1):
-            if not line.strip():
-                continue
-            if line.startswith("#"):
-                continue
-            assert not line.startswith((";", "//")), f"Non-# comment in {path}:{lineno}: {line}"
-            m = line_re.match(line)
-            assert m, f"Invalid or non-portable rule in {path}:{lineno}: {line}"
-            rtype, val, opt = m.groups()
-            if rtype in ("IP-CIDR", "IP-CIDR6", "IP-ASN"):
-                assert opt == "no-resolve", f"Missing no-resolve in {path}:{lineno}: {line}"
-                if rtype in ("IP-CIDR", "IP-CIDR6"):
-                    ipaddress.ip_network(val, strict=False)
-                else:
-                    assert val.isdigit(), f"Invalid ASN in {path}:{lineno}: {line}"
+def _check_text_file(
+    path: Path,
+    allowed_types: set[str],
+    no_resolve_policy: str,
+    check_no_fake_ip: bool = False,
+) -> int:
+    """Validate encoding, comments, rule grammar, no-resolve rules, and Fake-IP exclusion."""
+    raw_bytes = path.read_bytes()
+    assert not raw_bytes.startswith(b"\xef\xbb\xbf"), f"BOM found in {path}"
+    text = raw_bytes.decode("utf-8")
+    assert "\r\n" not in text, f"CRLF found in {path}"
+
+    line_re = re.compile(r"^([A-Z0-9-]+),([^,]+)(?:,([^,\s]+))?$")
+    rule_count = 0
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        if line.startswith("#"):
+            continue
+        assert not line.startswith((";", "//")), f"Non-# comment in {path}:{lineno}: {line}"
+        m = line_re.match(line)
+        assert m, f"Invalid rule syntax in {path}:{lineno}: {line}"
+        rtype, val, opt = m.groups()
+        assert rtype in allowed_types, f"Forbidden rule type {rtype} in {path}:{lineno}: {line}"
+
+        if rtype in ("IP-CIDR", "IP-CIDR6"):
+            net = ipaddress.ip_network(val, strict=False)
+            if check_no_fake_ip:
+                assert not net.overlaps(FAKE_IP_POOL), f"Fake-IP overlap {net} in {path}:{lineno}"
+        elif rtype == "IP-ASN":
+            assert val.isdigit(), f"Invalid ASN in {path}:{lineno}: {line}"
+
+        if rtype in ("IP-CIDR", "IP-CIDR6", "IP-ASN"):
+            if no_resolve_policy == "require":
+                assert opt == "no-resolve", f"Missing ,no-resolve in {path}:{lineno}: {line}"
+            elif no_resolve_policy == "forbid":
+                assert opt is None, f"Unexpected ,{opt} in resolvable Surge IP file {path}:{lineno}: {line}"
             else:
-                assert opt is None, f"Unexpected option in {path}:{lineno}: {line}"
-            rule_count += 1
-        assert rule_count > 0, f"Empty ruleset: {path}"
-    print(f"[PASS] Assertion A: All {len(written_files)} `.list` files pass cross-client syntax & no-resolve purity checks.")
+                raise AssertionError(f"Unknown no_resolve_policy={no_resolve_policy}")
+        else:
+            assert opt is None, f"Unexpected trailing option in {path}:{lineno}: {line}"
+
+        rule_count += 1
+    assert rule_count > 0, f"Empty ruleset file: {path}"
+    return rule_count
+
+
+def verify_platform_artifacts(sets: dict[str, RuleSet]) -> None:
+    """Assertion A: Validate all Surge, Loon, and Mihomo generated files."""
+    expected_all = [name for name, _ in EVAL_CHAIN]
+    expected_ip = [name for name, _ in EVAL_CHAIN if sets[name].has_ip_or_asn()]
+    expected_cidr = [name for name, _ in EVAL_CHAIN if sets[name].has_cidrs()]
+    expected_classical = [name for name, _ in EVAL_CHAIN if sets[name].has_mihomo_classical()]
+
+    # Surge/non_ip
+    surge_non_ip_files = sorted(SURGE_NON_IP_DIR.glob("*.list"))
+    assert [p.stem for p in surge_non_ip_files] == sorted(expected_all)
+    surge_non_ip_types = {
+        "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-WILDCARD", "DOMAIN-KEYWORD",
+        "USER-AGENT", "URL-REGEX", "PROCESS-NAME",
+    }
+    for p in surge_non_ip_files:
+        _check_text_file(p, surge_non_ip_types, no_resolve_policy="forbid")
+
+    # Surge/ip
+    surge_ip_files = sorted(SURGE_IP_DIR.glob("*.list"))
+    assert [p.stem for p in surge_ip_files] == sorted(expected_ip)
+    surge_ip_types = {"IP-CIDR", "IP-CIDR6", "IP-ASN"}
+    for p in surge_ip_files:
+        policy = "forbid" if p.stem in SURGE_RESOLVABLE_IP_SETS else "require"
+        _check_text_file(p, surge_ip_types, no_resolve_policy=policy, check_no_fake_ip=(p.stem == "Lan"))
+
+    # Loon
+    loon_files = sorted(LOON_DIR.glob("*.list"))
+    assert [p.stem for p in loon_files] == sorted(expected_all)
+    loon_types = {
+        "DOMAIN", "DOMAIN-SUFFIX", "DOMAIN-KEYWORD",
+        "USER-AGENT", "URL-REGEX", "IP-CIDR", "IP-CIDR6", "IP-ASN",
+    }
+    for p in loon_files:
+        _check_text_file(p, loon_types, no_resolve_policy="require", check_no_fake_ip=(p.stem == "Lan"))
+
+    # Mihomo/domain
+    mihomo_dom_files = sorted(MIHOMO_DOMAIN_DIR.glob("*.mrs"))
+    assert [p.stem for p in mihomo_dom_files] == sorted(expected_all)
+    for p in mihomo_dom_files:
+        data = p.read_bytes()
+        assert len(data) > 4 and data.startswith(ZSTD_MAGIC), f"Invalid .mrs header in {p}"
+
+    # Mihomo/ip
+    mihomo_ip_files = sorted(MIHOMO_IP_DIR.glob("*.mrs"))
+    assert [p.stem for p in mihomo_ip_files] == sorted(expected_cidr)
+    for p in mihomo_ip_files:
+        data = p.read_bytes()
+        assert len(data) > 4 and data.startswith(ZSTD_MAGIC), f"Invalid .mrs header in {p}"
+    assert not any(net.overlaps(FAKE_IP_POOL) for net in sets["Lan"].cidrs4), "Fake-IP found in Lan IPv4"
+
+    # Mihomo/classical
+    mihomo_cls_files = sorted(MIHOMO_CLASSICAL_DIR.glob("*.list"))
+    assert [p.stem for p in mihomo_cls_files] == sorted(expected_classical)
+    mihomo_cls_types = {"DOMAIN-WILDCARD", "DOMAIN-KEYWORD", "IP-ASN"}
+    for p in mihomo_cls_files:
+        _check_text_file(p, mihomo_cls_types, no_resolve_policy="require")
+
+    print(
+        "[PASS] Assertion A: Verified "
+        f"Surge ({len(surge_non_ip_files)} non_ip + {len(surge_ip_files)} ip), "
+        f"Loon ({len(loon_files)} list), and "
+        f"Mihomo ({len(mihomo_dom_files)} domain .mrs + {len(mihomo_ip_files)} ip .mrs + {len(mihomo_cls_files)} classical .list)."
+    )
 
 
 def verify_regression_matrix(sets: dict[str, RuleSet]) -> None:
-    """Assertion B: Verify 65+ critical routing & anti-hijack cases."""
-    domain_cases = [
+    """Assertion B: Verify cross-platform domain/IP routing, wildcards, UAs, processes, and anti-hijack cases."""
+    common_domain_cases = [
         # LAN
         ("nas.local", "Lan", "DIRECT"),
         ("kwrt.lan", "Lan", "DIRECT"),
         ("router.asus.com", "Lan", "DIRECT"),
-        # AI: ChatGPT / Gemini / Antigravity / Muse / Claude
+        # AI
         ("chatgpt.com", "ChatGPT", "AI"),
         ("api.openai.com", "ChatGPT", "AI"),
         ("sora.com", "ChatGPT", "AI"),
         ("openai.auth0.com", "ChatGPT", "AI"),
         ("o33249.ingest.sentry.io", "ChatGPT", "AI"),
+        ("chatgpt-async-webps-prod-eastus-1.webpubsub.azure.com", "ChatGPT", "AI"),
         ("gemini.google.com", "Gemini", "AI"),
         ("antigravity.google", "Gemini", "AI"),
         ("antigravity-pa.googleapis.com", "Gemini", "AI"),
@@ -979,7 +1385,7 @@ def verify_regression_matrix(sets: dict[str, RuleSet]) -> None:
         ("api.anthropic.com", "Claude", "AI"),
         ("modelcontextprotocol.io", "Claude", "AI"),
         ("o1158394.ingest.us.sentry.io", "Claude", "AI"),
-        # AI anti-hijack exclusions (critical fixes!)
+        # AI anti-hijack exclusions
         ("storage.googleapis.com", "Google", "Google"),
         ("api.msn.com", "Microsoft", "Microsoft"),
         ("location.microsoft.com", "Microsoft", "Microsoft"),
@@ -1053,7 +1459,14 @@ def verify_regression_matrix(sets: dict[str, RuleSet]) -> None:
         ("douyin.com", "DouYin", "DIRECT"),
         ("toutiaoapi.com", "DouYin", "DIRECT"),
         ("www.tiktok.com", "ProxyMedia", "Proxies"),
-        # ProxyLite curated overseas additions (no longer falling through to FINAL)
+        # ProxyMedia wildcards (common across all 3)
+        ("apiproxy-device-prod-nlb-123.us-east-1.amazonaws.com", "ProxyMedia", "Proxies"),
+        ("dualstack.apiproxy-abc.elb.us-east-1.amazonaws.com", "ProxyMedia", "Proxies"),
+        ("ds-linear-abematv.akamaized.net", "ProxyMedia", "Proxies"),
+        ("spotify.com.edgesuite.net", "ProxyMedia", "Proxies"),
+        ("byspotify.com", "ProxyMedia", "Proxies"),
+        # ProxyLite curated overseas additions
+        ("www.pinterest.jp", "ProxyLite", "Proxies"),
         ("www.dlsite.com", "ProxyLite", "Proxies"),
         ("ci-en.jp", "ProxyLite", "Proxies"),
         ("chobit.cc", "ProxyLite", "Proxies"),
@@ -1067,6 +1480,28 @@ def verify_regression_matrix(sets: dict[str, RuleSet]) -> None:
         ("hcaptcha.com", "ProxyLite", "Proxies"),
         ("bonjourr.fr", "ProxyLite", "Proxies"),
     ]
+
+    wildcard_only_cases = [
+        # Surge & Mihomo DOMAIN-WILDCARD precision & anti-hijack
+        ("pinterest.jp", "ProxyLite", "Proxies", ("surge", "mihomo")),
+        ("abematv.akamaized.net.evil.com", "FINAL", "Proxies", ("surge", "mihomo")),
+        ("apiproxy-device-prod-nlb-123.evil.com", "FINAL", "Proxies", ("surge", "mihomo")),
+    ]
+
+    ua_cases = [
+        ("SpeedTest/5.0", "Speedtest", "Proxies"),
+        ("AppleTV/1.0", "Apple", "Apple"),
+        ("YouTube/19.0", "YouTube", "Proxies"),
+        ("OneDrive/24.0", "Microsoft", "Microsoft"),
+        ("PayPal/8.0", "ProxyLite", "Proxies"),
+        ("WhatsApp/2.24", "ProxyLite", "Proxies"),
+    ]
+
+    process_cases = [
+        ("com.apple.geod", "Apple", "Apple"),
+        ("apsd", "Apple", "Apple"),
+    ]
+
     ip_cases = [
         ("10.0.0.1", "Lan", "DIRECT"),
         ("192.168.1.50", "Lan", "DIRECT"),
@@ -1085,38 +1520,118 @@ def verify_regression_matrix(sets: dict[str, RuleSet]) -> None:
     ]
 
     failures: list[str] = []
-    for host, exp_set, exp_pol in domain_cases:
-        got_set, got_pol = evaluate_domain(host, sets)
-        if (got_set, got_pol) != (exp_set, exp_pol):
-            failures.append(f"DOMAIN {host}: expected ({exp_set}, {exp_pol}), got ({got_set}, {got_pol})")
+    total_checks = 0
+
+    for plat in ALL_PLATFORMS:
+        for host, exp_set, exp_pol in common_domain_cases:
+            total_checks += 1
+            got = evaluate_domain(host, sets, platform=plat)
+            if got != (exp_set, exp_pol):
+                failures.append(f"[{plat}] DOMAIN {host}: expected {(exp_set, exp_pol)}, got {got}")
+
+    for host, exp_set, exp_pol, plats in wildcard_only_cases:
+        for plat in plats:
+            total_checks += 1
+            got = evaluate_domain(host, sets, platform=plat)
+            if got != (exp_set, exp_pol):
+                failures.append(f"[{plat}] WILDCARD {host}: expected {(exp_set, exp_pol)}, got {got}")
+
+    for ua, exp_set, exp_pol in ua_cases:
+        for plat in ("surge", "loon"):
+            total_checks += 1
+            got = evaluate_user_agent(ua, sets, platform=plat)
+            if got != (exp_set, exp_pol):
+                failures.append(f"[{plat}] USER-AGENT {ua}: expected {(exp_set, exp_pol)}, got {got}")
+        total_checks += 1
+        got_m = evaluate_user_agent(ua, sets, platform="mihomo")
+        if got_m != ("FINAL", "Proxies"):
+            failures.append(f"[mihomo] USER-AGENT {ua}: expected ('FINAL', 'Proxies'), got {got_m}")
+
+    for proc, exp_set, exp_pol in process_cases:
+        total_checks += 1
+        got_s = evaluate_process(proc, sets, platform="surge")
+        if got_s != (exp_set, exp_pol):
+            failures.append(f"[surge] PROCESS-NAME {proc}: expected {(exp_set, exp_pol)}, got {got_s}")
+        for plat in ("loon", "mihomo"):
+            total_checks += 1
+            got_other = evaluate_process(proc, sets, platform=plat)
+            if got_other != ("FINAL", "Proxies"):
+                failures.append(f"[{plat}] PROCESS-NAME {proc}: expected ('FINAL', 'Proxies'), got {got_other}")
+
     for ip_str, exp_set, exp_pol in ip_cases:
-        got_set, got_pol = evaluate_ip(ip_str, sets)
-        if (got_set, got_pol) != (exp_set, exp_pol):
-            failures.append(f"IP {ip_str}: expected ({exp_set}, {exp_pol}), got ({got_set}, {got_pol})")
+        total_checks += 1
+        got = evaluate_ip(ip_str, sets)
+        if got != (exp_set, exp_pol):
+            failures.append(f"IP {ip_str}: expected {(exp_set, exp_pol)}, got {got}")
 
     assert not failures, "Regression failures:\n  " + "\n  ".join(failures)
-    print(f"[PASS] Assertion B: All {len(domain_cases) + len(ip_cases)} regression test cases passed (0 failures).")
+    print(f"[PASS] Assertion B: All {total_checks} multi-platform regression checks passed (0 failures).")
 
 
-def verify_surge_cli_check() -> None:
-    """Assertion C: Run `surge-cli --check` on a temporary profile referencing all 25 local rulesets."""
+def verify_surge_cli_check(sets: dict[str, RuleSet]) -> None:
+    """Assertion C: Run `surge-cli --check` on a temporary profile referencing Surge/non_ip + Surge/ip."""
     assert SURGE_CLI.is_file(), f"surge-cli not found at {SURGE_CLI}"
     assert SURGE_PROFILE.is_file(), f"Surge profile not found at {SURGE_PROFILE}"
 
-    profile_text = SURGE_PROFILE.read_text(encoding="utf-8")
-    replaced = profile_text.replace(
-        "RULE-SET,LAN,DIRECT,no-resolve",
-        f"RULE-SET,{RULE_DIR / 'Lan.list'},DIRECT,no-resolve",
+    profile_lines = SURGE_PROFILE.read_text(encoding="utf-8").splitlines()
+    new_lines: list[str] = []
+    replaced_names: set[str] = set()
+    replaced_lan = False
+    inserted_bottom_ip = False
+
+    rule_set_re = re.compile(
+        r"^RULE-SET,https://(?:yfamilys\.com/rule|raw\.githubusercontent\.com/carrotluo5/Rule/main/(?:rule|Surge/non_ip))/([A-Za-z0-9_-]+)\.list,([^,]+)(?:,.*)?$"
     )
-    for name, _ in EVAL_CHAIN[1:]:
-        old_url = f"https://yfamilys.com/rule/{name}.list"
-        assert old_url in replaced, f"Expected {old_url} in MegumiKato.conf"
-        replaced = replaced.replace(old_url, str(RULE_DIR / f"{name}.list"))
+    lan_re = re.compile(
+        r"^RULE-SET,(?:LAN|https://raw\.githubusercontent\.com/carrotluo5/Rule/main/(?:rule|Surge/(?:ip|non_ip))/Lan\.list),DIRECT(?:,.*)?$"
+    )
+
+    bottom_ip_lines: list[str] = [
+        f"RULE-SET,{SURGE_IP_DIR / 'Lan.list'},DIRECT",
+        f"RULE-SET,{SURGE_IP_DIR / 'Apple.list'},Apple",
+        f"RULE-SET,{SURGE_IP_DIR / 'BiliBili.list'},DIRECT",
+    ]
+    for name, pol in EVAL_CHAIN[1:]:
+        if name not in SURGE_RESOLVABLE_IP_SETS and sets[name].has_ip_or_asn():
+            bottom_ip_lines.append(f"RULE-SET,{SURGE_IP_DIR / f'{name}.list'},{pol},no-resolve")
+
+    for line in profile_lines:
+        stripped = line.strip()
+        if lan_re.match(stripped):
+            if not replaced_lan:
+                new_lines.append(f"RULE-SET,{SURGE_IP_DIR / 'Lan.list'},DIRECT,no-resolve")
+                new_lines.append(f"RULE-SET,{SURGE_NON_IP_DIR / 'Lan.list'},DIRECT,extended-matching")
+                replaced_lan = True
+            continue
+
+        m = rule_set_re.match(stripped)
+        if m:
+            name, pol = m.group(1), m.group(2)
+            if name in sets and name != "Lan":
+                new_lines.append(f"RULE-SET,{SURGE_NON_IP_DIR / f'{name}.list'},{pol},extended-matching")
+                replaced_names.add(name)
+                continue
+
+        if stripped.startswith("RULE-SET,") and "/Surge/ip/" in stripped:
+            # Skip any pre-existing Surge/ip references; we emit the canonical bottom IP block below.
+            continue
+
+        if stripped.startswith("GEOIP,CN,") and not inserted_bottom_ip:
+            new_lines.extend(bottom_ip_lines)
+            inserted_bottom_ip = True
+
+        new_lines.append(line)
+
+    assert replaced_lan, "Failed to locate LAN RULE-SET in MegumiKato.conf"
+    assert inserted_bottom_ip, "Failed to locate GEOIP,CN in MegumiKato.conf"
+    expected_biz = {n for n, _ in EVAL_CHAIN[1:]}
+    missing = expected_biz - replaced_names
+    assert not missing, f"Missing business rulesets in MegumiKato.conf: {missing}"
 
     with tempfile.TemporaryDirectory(prefix="surge-rule-check-") as tmpdir:
         os.chmod(tmpdir, 0o700)
-        cand = Path(tmpdir) / "MegumiKato-local-rules.conf"
-        cand.write_text(replaced, encoding="utf-8")
+        cand = Path(tmpdir) / "MegumiKato-native-surge.conf"
+        cand.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
         os.chmod(cand, 0o600)
         proc = subprocess.run([str(SURGE_CLI), "--check", str(cand)], capture_output=True, text=True, check=False)
         output = (proc.stdout + proc.stderr).strip()
@@ -1124,14 +1639,177 @@ def verify_surge_cli_check() -> None:
         for line in output.splitlines():
             low = line.lower()
             if "error" in low or "invalid" in low or "warning" in low:
-                # Print any warnings/errors clearly and fail on rule errors
                 if "rule" in low or "ruleset" in low or "error" in low:
                     raise AssertionError(f"surge-cli --check reported rule warning/error: {line}")
-        print(f"[PASS] Assertion C: `surge-cli --check` exited 0 with 0 rule warnings across all 25 local rulesets.")
+        print(
+            "[PASS] Assertion C: `surge-cli --check` exited 0 with 0 rule warnings "
+            f"(25 non_ip w/ extended-matching + {len(bottom_ip_lines)} ip sets)."
+        )
+
+
+def _free_local_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+def verify_mihomo_check(sets: dict[str, RuleSet], mihomo_bin: Path) -> None:
+    """Assertion D: Validate all Mihomo .mrs + classical .list files with `mihomo -t` and live loading."""
+    policies = sorted({pol for _, pol in EVAL_CHAIN})
+    lines: list[str] = [
+        "bind-address: 127.0.0.1",
+        f"external-controller: 127.0.0.1:{_free_local_port()}",
+        "mode: rule",
+        "log-level: info",
+        "proxy-groups:",
+    ]
+    for pol in policies:
+        if pol == "DIRECT":
+            continue
+        lines.extend([
+            f"  - name: {pol}",
+            "    type: select",
+            "    proxies: [DIRECT]",
+        ])
+
+    lines.append("rule-providers:")
+    expected_counts: dict[str, int] = {}
+
+    for name, _ in EVAL_CHAIN:
+        rs = sets[name]
+        dom_prov = f"{name}_domain"
+        lines.extend([
+            f"  {dom_prov}:",
+            "    type: file",
+            "    behavior: domain",
+            "    format: mrs",
+            f"    path: {MIHOMO_DOMAIN_DIR / f'{name}.mrs'}",
+        ])
+        expected_counts[dom_prov] = len(rs.domains) + len(rs.suffixes)
+
+        if rs.has_cidrs():
+            ip_prov = f"{name}_ip"
+            lines.extend([
+                f"  {ip_prov}:",
+                "    type: file",
+                "    behavior: ipcidr",
+                "    format: mrs",
+                f"    path: {MIHOMO_IP_DIR / f'{name}.mrs'}",
+            ])
+            expected_counts[ip_prov] = len(rs.cidrs4) + len(rs.cidrs6)
+
+        if rs.has_mihomo_classical():
+            cls_prov = f"{name}_classical"
+            lines.extend([
+                f"  {cls_prov}:",
+                "    type: file",
+                "    behavior: classical",
+                "    format: text",
+                f"    path: {MIHOMO_CLASSICAL_DIR / f'{name}.list'}",
+            ])
+            expected_counts[cls_prov] = (
+                len(rs.effective_wildcards("mihomo"))
+                + len(rs.effective_keywords("mihomo"))
+                + len(rs.asns)
+            )
+
+    lines.append("rules:")
+    lines.append("  - RULE-SET,Lan_ip,DIRECT,no-resolve")
+    lines.append("  - RULE-SET,Lan_domain,DIRECT")
+    for name, pol in EVAL_CHAIN[1:]:
+        lines.append(f"  - RULE-SET,{name}_domain,{pol}")
+        if sets[name].has_mihomo_classical():
+            lines.append(f"  - RULE-SET,{name}_classical,{pol},no-resolve")
+    lines.append("  - RULE-SET,Lan_ip,DIRECT")
+    lines.append("  - RULE-SET,Apple_ip,Apple")
+    lines.append("  - RULE-SET,BiliBili_ip,DIRECT")
+    for name, pol in EVAL_CHAIN[1:]:
+        if name not in SURGE_RESOLVABLE_IP_SETS and sets[name].has_cidrs():
+            lines.append(f"  - RULE-SET,{name}_ip,{pol},no-resolve")
+    lines.append("  - MATCH,Proxies")
+
+    with tempfile.TemporaryDirectory(prefix="mihomo-rule-check-") as tmpdir:
+        os.chmod(tmpdir, 0o700)
+        tdp = Path(tmpdir)
+        asn_cache = CACHE_DIR / "ASN.mmdb"
+        if asn_cache.is_file():
+            os.symlink(asn_cache, tdp / "ASN.mmdb")
+
+        cfg_path = tdp / "config.yaml"
+        cfg_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        # 1. Config syntax validation (-t)
+        mihomo_env = {**os.environ, "SAFE_PATHS": str(MIHOMO_DIR)}
+        t_proc = subprocess.run(
+            [str(mihomo_bin), "-t", "-d", str(tdp), "-f", str(cfg_path)],
+            capture_output=True,
+            text=True,
+            env=mihomo_env,
+            check=False,
+        )
+        t_out = (t_proc.stdout + t_proc.stderr).strip()
+        assert t_proc.returncode == 0, f"mihomo -t failed ({t_proc.returncode}):\n{t_out}"
+
+        # 2. Ephemeral runtime load to verify every .mrs and classical .list provider initializes with exact ruleCount
+        port_line = lines[1]
+        port = int(port_line.rsplit(":", 1)[1])
+        proc = subprocess.Popen(
+            [str(mihomo_bin), "-d", str(tdp), "-f", str(cfg_path)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            env=mihomo_env,
+        )
+        providers_data: dict[str, dict] | None = None
+        try:
+            deadline = time.monotonic() + 10.0
+            while time.monotonic() < deadline:
+                if proc.poll() is not None:
+                    break
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/providers/rules", timeout=0.5) as resp:
+                        payload = json.loads(resp.read().decode("utf-8"))
+                    provs = payload.get("providers", {})
+                    if len(provs) == len(expected_counts) and all(
+                        provs.get(k, {}).get("ruleCount", 0) > 0 for k in expected_counts
+                    ):
+                        providers_data = provs
+                        break
+                except Exception:
+                    pass
+                time.sleep(0.1)
+        finally:
+            proc.terminate()
+            try:
+                runtime_out, _ = proc.communicate(timeout=3)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                runtime_out, _ = proc.communicate()
+
+        assert providers_data is not None, (
+            "mihomo failed to initialize all rule-providers within timeout:\n" + runtime_out
+        )
+        for line in runtime_out.splitlines():
+            low = line.lower()
+            if "level=error" in low or ("level=warning" in low and "shutting down" not in low):
+                raise AssertionError(f"mihomo reported warning/error while loading providers: {line}")
+
+        mismatches: list[str] = []
+        for prov_name, exp_cnt in expected_counts.items():
+            got_cnt = providers_data[prov_name]["ruleCount"]
+            if got_cnt != exp_cnt:
+                mismatches.append(f"{prov_name}: expected ruleCount={exp_cnt}, got {got_cnt}")
+        assert not mismatches, "Mihomo provider ruleCount mismatches:\n  " + "\n  ".join(mismatches)
+
+        print(
+            f"[PASS] Assertion D: `mihomo -t` and live provider loader verified all "
+            f"{len(expected_counts)} providers (25 domain .mrs + 12 ip .mrs + 11 classical .list, "
+            f"{sum(expected_counts.values())} loaded rules, 0 warnings)."
+        )
 
 
 def verify_live_traffic_replay(sets: dict[str, RuleSet]) -> None:
-    """Assertion D: Replay this month's Surge traffic domains comparing old live matches vs new rulesets."""
+    """Assertion E: Replay this month's Surge traffic domains and audit cross-platform consistency."""
     out = subprocess.check_output([str(SURGE_CLI), "dump", "traffic-stat-records", "this-month"], text=True)
     domain_reqs: dict[str, int] = defaultdict(int)
     for line in out.splitlines():
@@ -1160,10 +1838,13 @@ def verify_live_traffic_replay(sets: dict[str, RuleSet]) -> None:
 
     changed: list[tuple[str, int, str, str, str]] = []
     still_final: list[tuple[str, int]] = []
+    divergences: list[tuple[str, tuple[str, str], tuple[str, str], tuple[str, str]]] = []
+
     for host, old_mr, _ in old_results:
-        # Normalize old label
         if old_mr.startswith("RULE-SET,https://yfamilys.com/rule/"):
             old_set = old_mr.split("/rule/")[1].split(".list")[0]
+        elif "/Surge/" in old_mr:
+            old_set = old_mr.rsplit("/", 1)[1].split(".list")[0]
         elif old_mr.startswith("RULE-SET,LAN"):
             old_set = "Lan"
         elif old_mr.startswith("GEOIP,CN"):
@@ -1173,49 +1854,66 @@ def verify_live_traffic_replay(sets: dict[str, RuleSet]) -> None:
         else:
             old_set = old_mr
 
-        new_set, new_pol = evaluate_domain(host, sets)
-        # Note: in offline replay without DNS lookup, GEOIP,CN hosts not covered by domain rules map to FINAL;
-        # we track domains that hit a ruleset in either old or new.
+        res_surge = evaluate_domain(host, sets, platform="surge")
+        res_loon = evaluate_domain(host, sets, platform="loon")
+        res_mihomo = evaluate_domain(host, sets, platform="mihomo")
+        if not (res_surge == res_loon == res_mihomo):
+            divergences.append((host, res_surge, res_loon, res_mihomo))
+
+        new_set, new_pol = res_surge
         if new_set == "FINAL" and old_set == "FINAL":
             still_final.append((host, domain_reqs[host]))
         elif old_set != new_set:
-            # Skip expected GEOIP,CN -> FINAL difference because offline domain evaluator doesn't invoke GeoIP
             if old_set == "GEOIP,CN" and new_set == "FINAL":
                 continue
             changed.append((host, domain_reqs[host], old_set, new_set, new_pol))
 
-    print(f"[PASS] Assertion D: Replayed {len(hosts_sorted)} live domains from this-month Surge stats.")
+    assert not divergences, (
+        "Cross-platform live traffic divergences found:\n  "
+        + "\n  ".join(
+            f"{host}: surge={rs_s}, loon={rs_l}, mihomo={rs_m}"
+            for host, rs_s, rs_l, rs_m in divergences
+        )
+    )
+    print(
+        f"[PASS] Assertion E: Replayed {len(hosts_sorted)} live domains from this-month Surge stats "
+        f"(cross-platform domain divergences: 0)."
+    )
     print(f"  Routing changes ({len(changed)} hosts):")
     for host, reqs, old_s, new_s, new_p in changed:
         print(f"    - {host:40s} ({reqs:4d} reqs): {old_s:12s} -> {new_s} ({new_p})")
-    print(f"  Remaining FINAL domains (not in domain rulesets): {len(still_final)} hosts "
-          f"(top 10: {[h for h, _ in still_final[:10]]})")
+    print(
+        f"  Remaining FINAL domains (not in domain rulesets): {len(still_final)} hosts "
+        f"(top 10: {[h for h, _ in still_final[:10]]})"
+    )
 
 
 def main() -> None:
+    mihomo_bin = find_mihomo_bin()
     fetcher = SourceFetcher(use_cache=True)
     sets = build_all_rulesets(fetcher)
+    write_all_platforms(sets, mihomo_bin)
 
-    RULE_DIR.mkdir(parents=True, exist_ok=True)
-    written: list[Path] = []
-    for name, _ in EVAL_CHAIN:
-        out_path = RULE_DIR / f"{name}.list"
-        out_path.write_text(sets[name].render_file(), encoding="utf-8")
-        written.append(out_path)
-
-    print(f"Generated {len(written)} rulesets in {RULE_DIR}:")
+    print("Generated native rulesets across Surge/, Loon/, Mihomo/:")
     for name, pol in EVAL_CHAIN:
         rs = sets[name]
-        total = len(rs.render_entries())
+        s_non = len(rs.domains) + len(rs.suffixes) + len(rs.effective_wildcards("surge")) + len(rs.effective_keywords("surge")) + len(rs.user_agents) + len(rs.url_regexes) + len(rs.process_names)
+        s_ip = len(rs.cidrs4) + len(rs.cidrs6) + len(rs.asns)
+        l_tot = len(rs.domains) + len(rs.suffixes) + len(rs.effective_keywords("loon")) + len(rs.user_agents) + len(rs.url_regexes) + s_ip
+        m_dom = len(rs.domains) + len(rs.suffixes)
+        m_ip = len(rs.cidrs4) + len(rs.cidrs6)
+        m_cls = len(rs.effective_wildcards("mihomo")) + len(rs.effective_keywords("mihomo")) + len(rs.asns)
         print(
-            f"  {name:12s} -> {pol:10s} | total={total:4d} "
-            f"(D={len(rs.domains)}, DS={len(rs.suffixes)}, DK={len(rs.keywords)}, "
-            f"IP4={len(rs.cidrs4)}, IP6={len(rs.cidrs6)}, ASN={len(rs.asns)})"
+            f"  {name:12s} -> {pol:9s} | "
+            f"Surge(non_ip={s_non:3d}, ip={s_ip:2d}) | "
+            f"Loon={l_tot:3d} | "
+            f"Mihomo(dom={m_dom:3d}, ip={m_ip:2d}, cls={m_cls:2d})"
         )
 
-    verify_syntax_and_format(written)
+    verify_platform_artifacts(sets)
     verify_regression_matrix(sets)
-    verify_surge_cli_check()
+    verify_surge_cli_check(sets)
+    verify_mihomo_check(sets, mihomo_bin)
     verify_live_traffic_replay(sets)
 
 

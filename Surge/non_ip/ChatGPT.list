@@ -1,0 +1,38 @@
+# NAME: ChatGPT
+# DESC: OpenAI / ChatGPT / Sora / Codex（剔除 Stripe、Sentry、Auth0 等共享 SaaS 后缀）
+# UPDATED: 2026-11-29
+# PLATFORM: Surge (Non-IP Rule-Set, supports extended-matching)
+# DOMAIN: 8
+# DOMAIN-SUFFIX: 15
+# DOMAIN-WILDCARD: 1
+# DOMAIN-KEYWORD: 1
+# USER-AGENT: 0
+# URL-REGEX: 0
+# PROCESS-NAME: 0
+# TOTAL: 25
+
+DOMAIN,o33249.ingest.sentry.io
+DOMAIN,o33249.ingest.us.sentry.io
+DOMAIN,openai-api.arkoselabs.com
+DOMAIN,openai.auth0.com
+DOMAIN,openaiassets.blob.core.windows.net
+DOMAIN,openaicom-api-bdcpf8c6d2e9atf6.z01.azurefd.net
+DOMAIN,openaicomproductionae4b.blob.core.windows.net
+DOMAIN,production-openaicom-storage.azureedge.net
+DOMAIN-SUFFIX,ai.com
+DOMAIN-SUFFIX,chat.com
+DOMAIN-SUFFIX,chatgpt.com
+DOMAIN-SUFFIX,chatgpt.livekit.cloud
+DOMAIN-SUFFIX,chatgpt.site
+DOMAIN-SUFFIX,crixet.com
+DOMAIN-SUFFIX,oaistatic.com
+DOMAIN-SUFFIX,oaistatsig.com
+DOMAIN-SUFFIX,oaiusercontent.com
+DOMAIN-SUFFIX,openai.com
+DOMAIN-SUFFIX,openai.com.cdn.cloudflare.net
+DOMAIN-SUFFIX,openai.org
+DOMAIN-SUFFIX,openaiapi-site.azureedge.net
+DOMAIN-SUFFIX,openaicom.imgix.net
+DOMAIN-SUFFIX,sora.com
+DOMAIN-WILDCARD,chatgpt-async-webps-prod*
+DOMAIN-KEYWORD,openai

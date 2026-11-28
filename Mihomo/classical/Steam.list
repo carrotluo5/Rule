@@ -1,0 +1,12 @@
+# NAME: Steam
+# DESC: Steam 海外商店、社区与 Valve 服务器（去重并剔除 SteamCN 重复项与盗版站）
+# UPDATED: 2026-11-29
+# PLATFORM: Mihomo (behavior: classical, format: text)
+# DOMAIN-WILDCARD: 0
+# DOMAIN-KEYWORD: 3
+# IP-ASN: 0
+# TOTAL: 3
+
+DOMAIN-KEYWORD,steambroadcast
+DOMAIN-KEYWORD,steamstore
+DOMAIN-KEYWORD,steamuserimages
