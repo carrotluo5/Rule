@@ -1,0 +1,19 @@
+# NAME: QQMusic
+# DESC: QQ 音乐核心域名
+# UPDATED: 2026-11-29
+# FORMAT: Universal Classical Rule-Set (Surge / Loon / Mihomo)
+# DOMAIN: 1
+# DOMAIN-SUFFIX: 6
+# DOMAIN-KEYWORD: 0
+# IP-CIDR: 0
+# IP-CIDR6: 0
+# IP-ASN: 0
+# TOTAL: 7
+
+DOMAIN,aqqmusic.tc.qq.com
+DOMAIN-SUFFIX,kg.qq.com
+DOMAIN-SUFFIX,music.qq.com
+DOMAIN-SUFFIX,music.tc.qq.com
+DOMAIN-SUFFIX,qqmusic.qq.com
+DOMAIN-SUFFIX,tencentmusic.com
+DOMAIN-SUFFIX,y.qq.com
