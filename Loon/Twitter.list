@@ -1,0 +1,68 @@
+# NAME: Twitter
+# DESC: X / Twitter 网页、媒体 CDN、官方 IP/ASN 与第三方嵌入代理（排除 Grok/xAI 域名）
+# UPDATED: 2026-11-29
+# PLATFORM: Loon ([Remote Rule])
+# DOMAIN: 0
+# DOMAIN-SUFFIX: 30
+# DOMAIN-KEYWORD: 1
+# USER-AGENT: 0
+# URL-REGEX: 0
+# IP-CIDR: 16
+# IP-CIDR6: 3
+# IP-ASN: 4
+# TOTAL: 54
+
+DOMAIN-SUFFIX,ads-twitter.com
+DOMAIN-SUFFIX,cms-twdigitalassets.com
+DOMAIN-SUFFIX,fixupx.com
+DOMAIN-SUFFIX,fixvx.com
+DOMAIN-SUFFIX,fxtwitter.com
+DOMAIN-SUFFIX,periscope.tv
+DOMAIN-SUFFIX,pscp.tv
+DOMAIN-SUFFIX,t.co
+DOMAIN-SUFFIX,tellapart.com
+DOMAIN-SUFFIX,tweetdeck.com
+DOMAIN-SUFFIX,twimg.co
+DOMAIN-SUFFIX,twimg.com
+DOMAIN-SUFFIX,twimg.org
+DOMAIN-SUFFIX,twitpic.com
+DOMAIN-SUFFIX,twitter.biz
+DOMAIN-SUFFIX,twitter.com
+DOMAIN-SUFFIX,twitter.jp
+DOMAIN-SUFFIX,twitter.map.fastly.net
+DOMAIN-SUFFIX,twittercommunity.com
+DOMAIN-SUFFIX,twitterflightschool.com
+DOMAIN-SUFFIX,twitterinc.com
+DOMAIN-SUFFIX,twitteroauth.com
+DOMAIN-SUFFIX,twitterstat.us
+DOMAIN-SUFFIX,twtrdns.net
+DOMAIN-SUFFIX,twttr.com
+DOMAIN-SUFFIX,twttr.net
+DOMAIN-SUFFIX,twvid.com
+DOMAIN-SUFFIX,vine.co
+DOMAIN-SUFFIX,vxtwitter.com
+DOMAIN-SUFFIX,x.com
+DOMAIN-KEYWORD,twitter
+IP-CIDR,8.25.194.0/23,no-resolve
+IP-CIDR,8.25.196.0/23,no-resolve
+IP-CIDR,64.63.0.0/18,no-resolve
+IP-CIDR,69.12.56.0/21,no-resolve
+IP-CIDR,69.195.160.0/19,no-resolve
+IP-CIDR,103.252.112.0/22,no-resolve
+IP-CIDR,104.244.40.0/21,no-resolve
+IP-CIDR,185.45.4.0/22,no-resolve
+IP-CIDR,188.64.224.0/21,no-resolve
+IP-CIDR,192.48.236.0/23,no-resolve
+IP-CIDR,192.133.76.0/22,no-resolve
+IP-CIDR,199.16.156.0/22,no-resolve
+IP-CIDR,199.59.148.0/22,no-resolve
+IP-CIDR,199.96.56.0/21,no-resolve
+IP-CIDR,202.160.128.0/22,no-resolve
+IP-CIDR,209.237.192.0/19,no-resolve
+IP-CIDR6,2400:6680:f000::/36,no-resolve
+IP-CIDR6,2606:1f80:f000::/36,no-resolve
+IP-CIDR6,2a04:9d40:f000::/36,no-resolve
+IP-ASN,13414,no-resolve
+IP-ASN,35995,no-resolve
+IP-ASN,54888,no-resolve
+IP-ASN,63179,no-resolve

@@ -3,9 +3,9 @@
 # UPDATED: 2026-11-29
 # PLATFORM: Mihomo (behavior: classical, format: text)
 # DOMAIN-WILDCARD: 2
-# DOMAIN-KEYWORD: 12
+# DOMAIN-KEYWORD: 11
 # IP-ASN: 0
-# TOTAL: 14
+# TOTAL: 13
 
 DOMAIN-WILDCARD,*.pinterest.*
 DOMAIN-WILDCARD,pinterest.*
@@ -19,5 +19,4 @@ DOMAIN-KEYWORD,fbcdn
 DOMAIN-KEYWORD,instagram
 DOMAIN-KEYWORD,paypal
 DOMAIN-KEYWORD,sci-hub
-DOMAIN-KEYWORD,twitter
 DOMAIN-KEYWORD,whatsapp

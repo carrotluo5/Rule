@@ -1,0 +1,14 @@
+# NAME: Twitter
+# DESC: X / Twitter 网页、媒体 CDN、官方 IP/ASN 与第三方嵌入代理（排除 Grok/xAI 域名）
+# UPDATED: 2026-11-29
+# PLATFORM: Mihomo (behavior: classical, format: text)
+# DOMAIN-WILDCARD: 0
+# DOMAIN-KEYWORD: 1
+# IP-ASN: 4
+# TOTAL: 5
+
+DOMAIN-KEYWORD,twitter
+IP-ASN,13414,no-resolve
+IP-ASN,35995,no-resolve
+IP-ASN,54888,no-resolve
+IP-ASN,63179,no-resolve

@@ -1,0 +1,20 @@
+# NAME: Grok
+# DESC: Grok / xAI / SpaceX AI（独立指向 AI 组，优先于 X/Twitter 匹配 grok.x.com）
+# UPDATED: 2026-11-29
+# PLATFORM: Loon ([Remote Rule])
+# DOMAIN: 0
+# DOMAIN-SUFFIX: 6
+# DOMAIN-KEYWORD: 0
+# USER-AGENT: 0
+# URL-REGEX: 0
+# IP-CIDR: 0
+# IP-CIDR6: 0
+# IP-ASN: 0
+# TOTAL: 6
+
+DOMAIN-SUFFIX,grok.com
+DOMAIN-SUFFIX,grok.x.com
+DOMAIN-SUFFIX,grokbot.com
+DOMAIN-SUFFIX,grokipedia.com
+DOMAIN-SUFFIX,spacex.ai
+DOMAIN-SUFFIX,x.ai

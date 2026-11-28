@@ -3,16 +3,16 @@
 # UPDATED: 2026-11-29
 # PLATFORM: Surge (Native Rule-Set, supports extended-matching)
 # DOMAIN: 8
-# DOMAIN-SUFFIX: 850
+# DOMAIN-SUFFIX: 837
 # DOMAIN-WILDCARD: 2
-# DOMAIN-KEYWORD: 12
+# DOMAIN-KEYWORD: 11
 # USER-AGENT: 3
 # URL-REGEX: 0
 # PROCESS-NAME: 0
 # IP-CIDR: 34
 # IP-CIDR6: 0
 # IP-ASN: 0
-# TOTAL: 909
+# TOTAL: 895
 
 DOMAIN,api.waqi.info
 DOMAIN,aqi.aqicn.org
@@ -303,7 +303,6 @@ DOMAIN-SUFFIX,gosetsuden.jp
 DOMAIN-SUFFIX,graphql.org
 DOMAIN-SUFFIX,gravatar.com
 DOMAIN-SUFFIX,greasyfork.org
-DOMAIN-SUFFIX,grok.com
 DOMAIN-SUFFIX,gunsamerica.com
 DOMAIN-SUFFIX,hackmd.io
 DOMAIN-SUFFIX,hcaptcha.com
@@ -501,7 +500,6 @@ DOMAIN-SUFFIX,pastie.org
 DOMAIN-SUFFIX,pcloud.com
 DOMAIN-SUFFIX,pdfexpert.com
 DOMAIN-SUFFIX,peing.net
-DOMAIN-SUFFIX,periscope.tv
 DOMAIN-SUFFIX,piaotian.net
 DOMAIN-SUFFIX,pica-id.com
 DOMAIN-SUFFIX,picacomic.com
@@ -524,7 +522,6 @@ DOMAIN-SUFFIX,privoxy.org
 DOMAIN-SUFFIX,proton.me
 DOMAIN-SUFFIX,proxfree.com
 DOMAIN-SUFFIX,proxifier.com
-DOMAIN-SUFFIX,pscp.tv
 DOMAIN-SUFFIX,psiphon3.com
 DOMAIN-SUFFIX,ptt.cc
 DOMAIN-SUFFIX,pubu.com.tw
@@ -631,7 +628,6 @@ DOMAIN-SUFFIX,sydneytoday.com
 DOMAIN-SUFFIX,symauth.com
 DOMAIN-SUFFIX,symcb.com
 DOMAIN-SUFFIX,symcd.com
-DOMAIN-SUFFIX,t.co
 DOMAIN-SUFFIX,t66y.com
 DOMAIN-SUFFIX,tablesgenerator.com
 DOMAIN-SUFFIX,tabtter.jp
@@ -704,15 +700,9 @@ DOMAIN-SUFFIX,turbobit.net
 DOMAIN-SUFFIX,tutanota.com
 DOMAIN-SUFFIX,tv.com
 DOMAIN-SUFFIX,twdvd.com
-DOMAIN-SUFFIX,tweetdeck.com
 DOMAIN-SUFFIX,tweetmarker.net
-DOMAIN-SUFFIX,twimg.co
-DOMAIN-SUFFIX,twimg.com
-DOMAIN-SUFFIX,twimg.org
-DOMAIN-SUFFIX,twitpic.com
 DOMAIN-SUFFIX,twitthat.com
 DOMAIN-SUFFIX,twtkr.com
-DOMAIN-SUFFIX,twttr.com
 DOMAIN-SUFFIX,txmblr.com
 DOMAIN-SUFFIX,typcn.com
 DOMAIN-SUFFIX,typekit.net
@@ -761,7 +751,6 @@ DOMAIN-SUFFIX,vikacg.com
 DOMAIN-SUFFIX,vimeo.com
 DOMAIN-SUFFIX,vimeocdn.com
 DOMAIN-SUFFIX,vimperator.org
-DOMAIN-SUFFIX,vine.co
 DOMAIN-SUFFIX,visibletweets.com
 DOMAIN-SUFFIX,vivaldi.com
 DOMAIN-SUFFIX,vivion-bcs.com
@@ -824,9 +813,7 @@ DOMAIN-SUFFIX,wr.pvp.net
 DOMAIN-SUFFIX,wsj.com
 DOMAIN-SUFFIX,wsj.net
 DOMAIN-SUFFIX,wwitv.com
-DOMAIN-SUFFIX,x.ai
 DOMAIN-SUFFIX,x.co
-DOMAIN-SUFFIX,x.com
 DOMAIN-SUFFIX,xanga.com
 DOMAIN-SUFFIX,xclient.info
 DOMAIN-SUFFIX,xda-developers.com
@@ -884,7 +871,6 @@ DOMAIN-KEYWORD,fbcdn
 DOMAIN-KEYWORD,instagram
 DOMAIN-KEYWORD,paypal
 DOMAIN-KEYWORD,sci-hub
-DOMAIN-KEYWORD,twitter
 DOMAIN-KEYWORD,whatsapp
 USER-AGENT,Duolingo*
 USER-AGENT,PayPal*

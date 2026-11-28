@@ -2,9 +2,9 @@
 """Build and verify native Surge, Loon, and Mihomo rulesets from one canonical model.
 
 Generates three zero-compromise platform directories:
-  - `Surge/*.list` (25 flat native rulesets with `,no-resolve` on every IP/ASN)
-  - `Loon/*.list` (25)
-  - `Mihomo/domain/*.mrs` (25) + `Mihomo/ip/*.mrs` (12) + `Mihomo/classical/*.list` (11)
+  - `Surge/*.list` (27 flat native rulesets with `,no-resolve` on every IP/ASN)
+  - `Loon/*.list` (27)
+  - `Mihomo/domain/*.mrs` (27) + `Mihomo/ip/*.mrs` (13) + `Mihomo/classical/*.list` (12)
 
 Validates all artifacts across 5 assertions:
   A. Per-platform syntax, binary magic, no-resolve, and Fake-IP exclusion checks
@@ -72,6 +72,7 @@ EVAL_CHAIN: list[tuple[str, str]] = [
     ("Gemini", "AI"),
     ("MetaAI", "AI"),
     ("Claude", "AI"),
+    ("Grok", "AI"),
     ("Speedtest", "Proxies"),
     ("EHGallery", "US"),
     ("Apple", "Apple"),
@@ -82,6 +83,7 @@ EVAL_CHAIN: list[tuple[str, str]] = [
     ("Mozilla", "Proxies"),
     ("QQ", "DIRECT"),
     ("Telegram", "Telegram"),
+    ("Twitter", "Twitter"),
     ("Epic", "Proxies"),
     ("PlayStation", "Proxies"),
     ("SteamCN", "DIRECT"),
@@ -100,6 +102,7 @@ DESCRIPTIONS: dict[str, str] = {
     "Gemini": "Google Gemini / AI Studio / NotebookLM / Google Antigravity / Cloud Code",
     "MetaAI": "Meta AI / Llama / Muse（剔除无关 atmeta.com 等通用账号后缀）",
     "Claude": "Anthropic / Claude / MCP（剔除 storage.googleapis.com 与通用 Sentry/Datadog 关键字）",
+    "Grok": "Grok / xAI / SpaceX AI（独立指向 AI 组，优先于 X/Twitter 匹配 grok.x.com）",
     "Speedtest": "全球测速核心域名（剔除过期单节点 FQDN、mensura.cdn-apple.com 与国内节点）",
     "EHGallery": "E-Hentai / ExHentai 专用分流列表",
     "Apple": "Apple / iCloud / App Store（剔除 2013 假鞋商标垃圾域名与共享 akadns/digicert 后缀）",
@@ -110,6 +113,7 @@ DESCRIPTIONS: dict[str, str] = {
     "Mozilla": "Mozilla / Firefox / MDN / Rust 生态（含 sentry.prod.mozaws.net）",
     "QQ": "腾讯 QQ / 微信 / 腾讯云国内核心域名（排除海外游戏与发行品牌）",
     "Telegram": "Telegram 域名与经 CIDR 归并的官方 IP / ASN",
+    "Twitter": "X / Twitter 网页、媒体 CDN、官方 IP/ASN 与第三方嵌入代理（排除 Grok/xAI 域名）",
     "Epic": "Epic Games / Unreal Engine / Fab / ArtStation（剔除 helpshift.com）",
     "PlayStation": "PlayStation 海外商店与 PSN 服务（排除国行域名）",
     "SteamCN": "Steam 国区商店、完美世界代理与国内下载 CDN（保留现有直连范围）",
@@ -194,6 +198,11 @@ class SourceFetcher:
     def mcx(self, name: str) -> list[str]:
         return self.fetch_text(
             f"https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/{name}.list"
+        ).splitlines()
+
+    def mcx_ip(self, name: str) -> list[str]:
+        return self.fetch_text(
+            f"https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/{name}.list"
         ).splitlines()
 
     def sukka(self, rel_path: str) -> list[str]:
@@ -361,6 +370,18 @@ class RuleSet:
                 d = line.lower().strip(".")
                 if d and d not in ex_d and d not in ex_s:
                     self.add_entry("DOMAIN", d)
+
+    def ingest_cidr_lines(self, lines: Iterable[str]) -> None:
+        """Parse bare IPv4/IPv6 CIDR lines (e.g. MetaCubeX geoip `.list`)."""
+        for raw in lines:
+            line = raw.strip()
+            if not line or line.startswith("#"):
+                continue
+            net = ipaddress.ip_network(line, strict=False)
+            if isinstance(net, ipaddress.IPv4Network):
+                self.add_entry("IP-CIDR", str(net))
+            else:
+                self.add_entry("IP-CIDR6", str(net))
 
     def remove_domains_covered_by(self, other: RuleSet) -> None:
         """Remove exact/suffix entries in `self` covered by `other` on ALL platforms."""
@@ -675,7 +696,15 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
     claude.add_entry("DOMAIN", "o1158394.ingest.us.sentry.io")
     sets["Claude"] = claude
 
-    # 6. Speedtest (drop 3394 stale FQDN server entries, .cn, and Apple mensura)
+    # 6. Grok (xAI / SpaceX AI — routed to AI group, ahead of X/Twitter for grok.x.com)
+    grok = RuleSet("Grok")
+    grok.ingest_mcx_lines(fetcher.mcx("xai"))
+    grok.ingest_surge_lines(fetcher.yfamilys("Grok"))
+    for s in ["grok.com", "grok.x.com", "grokbot.com", "grokipedia.com", "x.ai", "spacex.ai"]:
+        grok.add_entry("DOMAIN-SUFFIX", s)
+    sets["Grok"] = grok
+
+    # 7. Speedtest (drop 3394 stale FQDN server entries, .cn, and Apple mensura)
     speedtest = RuleSet("Speedtest")
     for s in [
         "speedtest.net", "ooklaserver.net", "ookla.com", "cdnst.net",
@@ -906,14 +935,39 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
         qq.add_entry("DOMAIN-SUFFIX", s)
     sets["QQ"] = qq
 
-    # 15. Telegram
+    # 16. Telegram
     tg = RuleSet("Telegram")
     tg.ingest_surge_lines(fetcher.sukka("non_ip/telegram.conf"))
     tg.ingest_surge_lines(fetcher.sukka("ip/telegram_asn.conf"))
     tg.ingest_surge_lines(fetcher.yfamilys("Telegram"))
     sets["Telegram"] = tg
 
-    # 16. Epic
+    # 17. Twitter / X (routed to dedicated Twitter group, strictly excluding Grok/xAI domains)
+    twitter = RuleSet("Twitter")
+    twitter_ex_grok = {"grok.com", "grok.x.com", "grokbot.com", "grokipedia.com", "x.ai", "spacex.ai"}
+    twitter.ingest_mcx_lines(
+        fetcher.mcx("twitter"),
+        exclude_domains=twitter_ex_grok,
+        exclude_suffixes=twitter_ex_grok,
+    )
+    twitter.ingest_cidr_lines(fetcher.mcx_ip("twitter"))
+    twitter.ingest_surge_lines(
+        fetcher.bm7("Twitter"),
+        exclude_domains=twitter_ex_grok,
+        exclude_suffixes=twitter_ex_grok,
+    )
+    twitter.ingest_surge_lines(
+        fetcher.yfamilys("Twitter"),
+        exclude_domains=twitter_ex_grok,
+        exclude_suffixes=twitter_ex_grok,
+    )
+    for s in ["vxtwitter.com", "fxtwitter.com", "fixupx.com", "fixvx.com"]:
+        twitter.add_entry("DOMAIN-SUFFIX", s)
+    for asn in [13414, 35995, 54888, 63179]:
+        twitter.add_entry("IP-ASN", str(asn))
+    sets["Twitter"] = twitter
+
+    # 18. Epic
     epic = RuleSet("Epic")
     epic.ingest_mcx_lines(fetcher.mcx("epicgames"), exclude_suffixes={"helpshift.com"})
     epic.ingest_surge_lines(
@@ -1064,7 +1118,7 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
         "ap-sin-00001.s3.dualstack.ap-southeast-1.amazonaws.com",
     }
     plite_ex_suffixes = set(plite_ex_domains)
-    plite_ex_keywords = {"porn", "abema", "spotify", "telegram", "ttvnw", "uk-live", "1e100"}
+    plite_ex_keywords = {"porn", "abema", "spotify", "telegram", "twitter", "ttvnw", "uk-live", "1e100"}
     plite_ex_cidrs = {
         "120.232.181.162/32", "120.241.147.226/32", "120.253.253.226/32",
         "120.253.255.34/32", "120.253.255.98/32", "120.253.255.162/32",
@@ -1099,7 +1153,7 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
         "stripe.network", "hcaptcha.com", "sentry.io", "intercom.io", "intercomcdn.com",
         "auth0.com", "algolia.net", "bonjourr.fr", "setapp.com", "itch.io",
         "mathworks.com", "ccswitch.io", "mtool.app", "opencode.ai", "models.dev",
-        "grok.com", "x.ai", "yfamilys.com", "ddgksf2013.top", "exteragram.app",
+        "yfamilys.com", "ddgksf2013.top", "exteragram.app",
         "nsloon.com", "immersivetranslate.com", "ghostty.org", "vndb.org",
     ]:
         plite.add_entry("DOMAIN-SUFFIX", s)
@@ -1340,6 +1394,16 @@ def verify_regression_matrix(sets: dict[str, RuleSet]) -> None:
         ("api.anthropic.com", "Claude", "AI"),
         ("modelcontextprotocol.io", "Claude", "AI"),
         ("o1158394.ingest.us.sentry.io", "Claude", "AI"),
+        # Grok / xAI / SpaceX AI (and anti-hijack for spacex.com / starlink.com)
+        ("grok.com", "Grok", "AI"),
+        ("api.x.ai", "Grok", "AI"),
+        ("us.api.x.ai", "Grok", "AI"),
+        ("console.x.ai", "Grok", "AI"),
+        ("grok.x.com", "Grok", "AI"),
+        ("grokipedia.com", "Grok", "AI"),
+        ("spacex.ai", "Grok", "AI"),
+        ("spacex.com", "FINAL", "Proxies"),
+        ("starlink.com", "FINAL", "Proxies"),
         # AI anti-hijack exclusions
         ("storage.googleapis.com", "Google", "Google"),
         ("api.msn.com", "Microsoft", "Microsoft"),
@@ -1397,8 +1461,17 @@ def verify_regression_matrix(sets: dict[str, RuleSet]) -> None:
         ("weixin.qq.com", "QQ", "DIRECT"),
         ("y.qq.com", "QQ", "DIRECT"),
         ("tencentmusic.com", "QQMusic", "DIRECT"),
-        # Telegram, Epic, PlayStation, SteamCN, Steam, Nintendo
+        # Telegram, Twitter/X, Epic, PlayStation, SteamCN, Steam, Nintendo
         ("t.me", "Telegram", "Telegram"),
+        ("x.com", "Twitter", "Twitter"),
+        ("api.x.com", "Twitter", "Twitter"),
+        ("twitter.com", "Twitter", "Twitter"),
+        ("pbs.twimg.com", "Twitter", "Twitter"),
+        ("t.co", "Twitter", "Twitter"),
+        ("fxtwitter.com", "Twitter", "Twitter"),
+        ("vxtwitter.com", "Twitter", "Twitter"),
+        ("fixupx.com", "Twitter", "Twitter"),
+        ("pscp.tv", "Twitter", "Twitter"),
         ("epicgames.com", "Epic", "Proxies"),
         ("store.playstation.com", "PlayStation", "Proxies"),
         ("store.steamchina.com", "SteamCN", "DIRECT"),
@@ -1468,8 +1541,10 @@ def verify_regression_matrix(sets: dict[str, RuleSet]) -> None:
         ("120.232.181.162", "FINAL", "Proxies"),
         ("203.208.40.1", "FINAL", "Proxies"),
         ("52.84.10.1", "FINAL", "Proxies"),
-        # Telegram & Apple & Steam IPs
+        # Telegram, Twitter/X, Apple & Steam IPs
         ("149.154.167.50", "Telegram", "Telegram"),
+        ("104.244.42.1", "Twitter", "Twitter"),
+        ("199.59.148.10", "Twitter", "Twitter"),
         ("17.253.144.10", "Apple", "Apple"),
         ("155.133.248.1", "Steam", "Steam"),
     ]
@@ -1529,6 +1604,7 @@ def verify_surge_cli_check(sets: dict[str, RuleSet]) -> None:
     assert SURGE_PROFILE.is_file(), f"Surge profile not found at {SURGE_PROFILE}"
 
     profile_lines = SURGE_PROFILE.read_text(encoding="utf-8").splitlines()
+    has_twitter_group = any(re.match(r"^\s*Twitter\s*=", l) for l in profile_lines)
     new_lines: list[str] = []
     replaced_names: set[str] = set()
     replaced_lan = False
@@ -1543,6 +1619,12 @@ def verify_surge_cli_check(sets: dict[str, RuleSet]) -> None:
 
     for line in profile_lines:
         stripped = line.strip()
+        if not has_twitter_group and stripped == "[Proxy Group]":
+            new_lines.append(line)
+            new_lines.append("Twitter = select, DIRECT")
+            has_twitter_group = True
+            continue
+
         if stripped == "RULE-SET,LAN,DIRECT" and replaced_lan:
             has_bottom_lan = True
             new_lines.append(line)
@@ -1576,6 +1658,16 @@ def verify_surge_cli_check(sets: dict[str, RuleSet]) -> None:
 
         new_lines.append(line)
 
+    # Bootstrap Grok/Twitter lines if the live profile does not yet contain them
+    if "Grok" not in replaced_names:
+        idx = next(i for i, l in enumerate(new_lines) if f"{SURGE_DIR / 'Claude.list'}" in l)
+        new_lines.insert(idx + 1, f"RULE-SET,{SURGE_DIR / 'Grok.list'},AI,extended-matching")
+        replaced_names.add("Grok")
+    if "Twitter" not in replaced_names:
+        idx = next(i for i, l in enumerate(new_lines) if f"{SURGE_DIR / 'Telegram.list'}" in l)
+        new_lines.insert(idx + 1, f"RULE-SET,{SURGE_DIR / 'Twitter.list'},Twitter,extended-matching")
+        replaced_names.add("Twitter")
+
     assert replaced_lan, "Failed to locate LAN RULE-SET in MegumiKato.conf"
     assert has_bottom_lan, "Failed to locate GEOIP,CN in MegumiKato.conf"
     expected_biz = {n for n, _ in EVAL_CHAIN[1:]}
@@ -1597,7 +1689,7 @@ def verify_surge_cli_check(sets: dict[str, RuleSet]) -> None:
                     raise AssertionError(f"surge-cli --check reported rule warning/error: {line}")
         print(
             "[PASS] Assertion C: `surge-cli --check` exited 0 with 0 rule warnings "
-            "(25 flat Surge/*.list w/ extended-matching + bottom RULE-SET,LAN,DIRECT)."
+            f"({len(EVAL_CHAIN)} flat Surge/*.list w/ extended-matching + bottom RULE-SET,LAN,DIRECT)."
         )
 
 
@@ -1755,9 +1847,12 @@ def verify_mihomo_check(sets: dict[str, RuleSet], mihomo_bin: Path) -> None:
                 mismatches.append(f"{prov_name}: expected ruleCount={exp_cnt}, got {got_cnt}")
         assert not mismatches, "Mihomo provider ruleCount mismatches:\n  " + "\n  ".join(mismatches)
 
+        n_dom = len(EVAL_CHAIN)
+        n_ip = sum(1 for n, _ in EVAL_CHAIN if sets[n].has_cidrs())
+        n_cls = sum(1 for n, _ in EVAL_CHAIN if sets[n].has_mihomo_classical())
         print(
             f"[PASS] Assertion D: `mihomo -t` and live provider loader verified all "
-            f"{len(expected_counts)} providers (25 domain .mrs + 12 ip .mrs + 11 classical .list, "
+            f"{len(expected_counts)} providers ({n_dom} domain .mrs + {n_ip} ip .mrs + {n_cls} classical .list, "
             f"{sum(expected_counts.values())} loaded rules, 0 warnings)."
         )
 
