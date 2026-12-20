@@ -1,6 +1,6 @@
 # NAME: Twitter
 # DESC: X / Twitter 网页、媒体 CDN、官方 IP/ASN 与第三方嵌入代理（排除 Grok/xAI 域名）
-# UPDATED: 2026-11-29
+# UPDATED: 2026-12-20
 # PLATFORM: Surge (Native Rule-Set, supports extended-matching)
 # DOMAIN: 0
 # DOMAIN-SUFFIX: 30

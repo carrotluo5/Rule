@@ -1,6 +1,6 @@
 # NAME: ProxyMedia
 # DESC: 海外流媒体（剔除 Apple/YouTube 重复项与通用 Sentry/Optimizely/AWS 区域后缀）
-# UPDATED: 2026-11-29
+# UPDATED: 2026-12-20
 # PLATFORM: Loon ([Remote Rule])
 # DOMAIN: 44
 # DOMAIN-SUFFIX: 184

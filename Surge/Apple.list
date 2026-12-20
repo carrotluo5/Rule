@@ -1,6 +1,6 @@
 # NAME: Apple
 # DESC: Apple / iCloud / App Store（剔除 2013 假鞋商标垃圾域名与共享 akadns/digicert 后缀）
-# UPDATED: 2026-11-29
+# UPDATED: 2026-12-20
 # PLATFORM: Surge (Native Rule-Set, supports extended-matching)
 # DOMAIN: 8
 # DOMAIN-SUFFIX: 211

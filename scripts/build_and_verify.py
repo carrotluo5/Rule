@@ -2,9 +2,9 @@
 """Build and verify native Surge, Loon, and Mihomo rulesets from one canonical model.
 
 Generates three zero-compromise platform directories:
-  - `Surge/*.list` (27 flat native rulesets with `,no-resolve` on every IP/ASN)
-  - `Loon/*.list` (27)
-  - `Mihomo/domain/*.mrs` (27) + `Mihomo/ip/*.mrs` (13) + `Mihomo/classical/*.list` (12)
+  - `Surge/*.list` (28 flat native rulesets with `,no-resolve` on every IP/ASN)
+  - `Loon/*.list` (28)
+  - `Mihomo/domain/*.mrs` (28) + `Mihomo/ip/*.mrs` (13) + `Mihomo/classical/*.list` (12)
 
 Validates all artifacts across 5 assertions:
   A. Per-platform syntax, binary magic, no-resolve, and Fake-IP exclusion checks
@@ -89,6 +89,7 @@ EVAL_CHAIN: list[tuple[str, str]] = [
     ("SteamCN", "DIRECT"),
     ("Steam", "Steam"),
     ("Nintendo", "Proxies"),
+    ("Endfield", "Proxies"),
     ("QQMusic", "DIRECT"),
     ("BiliBili", "DIRECT"),
     ("DouYin", "DIRECT"),
@@ -119,6 +120,7 @@ DESCRIPTIONS: dict[str, str] = {
     "SteamCN": "Steam 国区商店、完美世界代理与国内下载 CDN（保留现有直连范围）",
     "Steam": "Steam 海外商店、社区与 Valve 服务器（去重并剔除 SteamCN 重复项与盗版站）",
     "Nintendo": "Nintendo 海外 eShop 与账号服务（剔除腾讯国行 .cn 域名）",
+    "Endfield": "Arknights: Endfield 国际服（Asia 服东京入口）与 Gryphline 全球账号/配置/下载域名（不含国服 hypergryph.com）",
     "QQMusic": "QQ 音乐核心域名",
     "BiliBili": "Bilibili 大陆主站与流媒体（剔除失效 MCDN 节点、国际版与 smtcdns.net）",
     "DouYin": "抖音、西瓜视频、今日头条、汽水音乐与字节国内 CDN（严格隔离 TikTok）",
@@ -598,7 +600,7 @@ class RuleSet:
 
 
 def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
-    """Construct, curate, and normalize all 25 active rulesets."""
+    """Construct, curate, and normalize all 28 active rulesets."""
     sets: dict[str, RuleSet] = {}
 
     # 1. Lan: Tailored to carrotluo5/Lan topology (excludes 198.18.0.0/15 Fake-IP pool)
@@ -1037,6 +1039,16 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
                     nintendo.add_entry(parts[0].upper(), parts[1])
     sets["Nintendo"] = nintendo
 
+    # Endfield (Arknights: Endfield international; the Asia entry is
+    # beyond-asiapacific.gryphline.com -> beyond-tyo -> Tokyo).
+    # gryphline.com covers the global login/config/game endpoints shared by the
+    # Asia and Americas/Europe servers; hg-cdn.com covers the global asset CDN.
+    # Deliberately exclude China-only hypergryph.com and hycdn.cn.
+    endfield = RuleSet("Endfield")
+    for suffix in ["gryphline.com", "hg-cdn.com"]:
+        endfield.add_entry("DOMAIN-SUFFIX", suffix)
+    sets["Endfield"] = endfield
+
     # 21. QQMusic
     qqmusic = RuleSet("QQMusic")
     qqmusic.ingest_surge_lines(fetcher.yfamilys("QQMusic"))
@@ -1316,7 +1328,7 @@ def verify_platform_artifacts(sets: dict[str, RuleSet]) -> None:
     expected_cidr = [name for name, _ in EVAL_CHAIN if sets[name].has_cidrs()]
     expected_classical = [name for name, _ in EVAL_CHAIN if sets[name].has_mihomo_classical()]
 
-    # Surge (flat 25 files, no subdirectories)
+    # Surge (flat 28 files, no subdirectories)
     assert not any(p.is_dir() for p in SURGE_DIR.iterdir()), f"Unexpected subdirs in {SURGE_DIR}"
     surge_files = sorted(SURGE_DIR.glob("*.list"))
     assert [p.stem for p in surge_files] == sorted(expected_all)
@@ -1480,6 +1492,14 @@ def verify_regression_matrix(sets: dict[str, RuleSet]) -> None:
         ("store.steampowered.com", "Steam", "Steam"),
         ("eshop.nintendo.net", "Nintendo", "Proxies"),
         ("nintendoswitch.com.cn", "FINAL", "Proxies"),
+        # Arknights: Endfield international (Asia entry hosted in Tokyo);
+        # keep China-only Hypergryph domains outside this ruleset.
+        ("beyond-asiapacific.gryphline.com", "Endfield", "Proxies"),
+        ("as.gryphline.com", "Endfield", "Proxies"),
+        ("beyond.hg-cdn.com", "Endfield", "Proxies"),
+        ("gl-utils-public.hg-cdn.com", "Endfield", "Proxies"),
+        ("beyond-cn.hypergryph.com", "FINAL", "Proxies"),
+        ("beyond.hycdn.cn", "FINAL", "Proxies"),
         # BiliBili vs international + DouYin vs TikTok
         ("bilibili.com", "BiliBili", "DIRECT"),
         ("hdslb.com", "BiliBili", "DIRECT"),

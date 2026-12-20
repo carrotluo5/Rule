@@ -1,6 +1,6 @@
 # NAME: Claude
 # DESC: Anthropic / Claude / MCP（剔除 storage.googleapis.com 与通用 Sentry/Datadog 关键字）
-# UPDATED: 2026-11-29
+# UPDATED: 2026-12-20
 # PLATFORM: Surge (Native Rule-Set, supports extended-matching)
 # DOMAIN: 5
 # DOMAIN-SUFFIX: 22

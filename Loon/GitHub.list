@@ -1,6 +1,6 @@
 # NAME: GitHub
 # DESC: GitHub / Copilot / npm / ghcr（剔除无关 sourcegraph.com 与阿里云镜像）
-# UPDATED: 2026-11-29
+# UPDATED: 2026-12-20
 # PLATFORM: Loon ([Remote Rule])
 # DOMAIN: 28
 # DOMAIN-SUFFIX: 36

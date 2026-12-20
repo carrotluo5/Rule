@@ -1,6 +1,6 @@
 # NAME: BiliBili
 # DESC: Bilibili 大陆主站与流媒体（剔除失效 MCDN 节点、国际版与 smtcdns.net）
-# UPDATED: 2026-11-29
+# UPDATED: 2026-12-20
 # PLATFORM: Surge (Native Rule-Set, supports extended-matching)
 # DOMAIN: 0
 # DOMAIN-SUFFIX: 62

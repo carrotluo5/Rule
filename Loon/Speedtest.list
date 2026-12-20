@@ -1,6 +1,6 @@
 # NAME: Speedtest
 # DESC: 全球测速核心域名（剔除过期单节点 FQDN、mensura.cdn-apple.com 与国内节点）
-# UPDATED: 2026-11-29
+# UPDATED: 2026-12-20
 # PLATFORM: Loon ([Remote Rule])
 # DOMAIN: 1
 # DOMAIN-SUFFIX: 30

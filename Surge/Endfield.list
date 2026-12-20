@@ -1,0 +1,18 @@
+# NAME: Endfield
+# DESC: Arknights: Endfield 国际服（Asia 服东京入口）与 Gryphline 全球账号/配置/下载域名（不含国服 hypergryph.com）
+# UPDATED: 2026-12-20
+# PLATFORM: Surge (Native Rule-Set, supports extended-matching)
+# DOMAIN: 0
+# DOMAIN-SUFFIX: 2
+# DOMAIN-WILDCARD: 0
+# DOMAIN-KEYWORD: 0
+# USER-AGENT: 0
+# URL-REGEX: 0
+# PROCESS-NAME: 0
+# IP-CIDR: 0
+# IP-CIDR6: 0
+# IP-ASN: 0
+# TOTAL: 2
+
+DOMAIN-SUFFIX,gryphline.com
+DOMAIN-SUFFIX,hg-cdn.com

@@ -1,6 +1,6 @@
 # NAME: ChatGPT
 # DESC: OpenAI / ChatGPT / Sora / Codex（剔除 Stripe、Sentry、Auth0 等共享 SaaS 后缀）
-# UPDATED: 2026-11-29
+# UPDATED: 2026-12-20
 # PLATFORM: Loon ([Remote Rule])
 # DOMAIN: 8
 # DOMAIN-SUFFIX: 15
