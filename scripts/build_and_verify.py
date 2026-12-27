@@ -2,9 +2,9 @@
 """Build and verify native Surge, Loon, and Mihomo rulesets from one canonical model.
 
 Generates three zero-compromise platform directories:
-  - `Surge/*.list` (29 flat native rulesets with `,no-resolve` on every IP/ASN)
-  - `Loon/*.list` (29)
-  - `Mihomo/domain/*.mrs` (29) + `Mihomo/ip/*.mrs` (13) + `Mihomo/classical/*.list` (12)
+  - `Surge/*.list` (30 flat native rulesets with `,no-resolve` on every IP/ASN)
+  - `Loon/*.list` (30)
+  - `Mihomo/domain/*.mrs` (30) + `Mihomo/ip/*.mrs` (13) + `Mihomo/classical/*.list` (12)
 
 Validates all artifacts across 5 assertions:
   A. Per-platform syntax, binary magic, no-resolve, and Fake-IP exclusion checks
@@ -91,6 +91,7 @@ EVAL_CHAIN: list[tuple[str, str]] = [
     ("Steam", "Steam"),
     ("Nintendo", "Proxies"),
     ("Endfield", "Proxies"),
+    ("SilverPalace", "Proxies"),
     ("QQMusic", "DIRECT"),
     ("BiliBili", "DIRECT"),
     ("DouYin", "DIRECT"),
@@ -123,6 +124,7 @@ DESCRIPTIONS: dict[str, str] = {
     "Steam": "Steam 海外商店、社区与 Valve 服务器（去重并剔除 SteamCN 重复项与盗版站）",
     "Nintendo": "Nintendo 海外 eShop 与账号服务（剔除腾讯国行 .cn 域名）",
     "Endfield": "Arknights: Endfield 国际服（Asia 服东京入口）与 Gryphline 全球账号/配置/下载域名（不含国服 hypergryph.com）",
+    "SilverPalace": "白银之城（Silver Palace）国际服（Elementa Games 全球入口/登录/启动器与游戏资源 CDN，排除国服 silverpalace.cn / leyuansu.com / happyelements.*）",
     "QQMusic": "QQ 音乐核心域名",
     "BiliBili": "Bilibili 大陆主站与流媒体（剔除失效 MCDN 节点、国际版与 smtcdns.net）",
     "DouYin": "抖音、西瓜视频、今日头条、汽水音乐与字节国内 CDN（严格隔离 TikTok）",
@@ -602,7 +604,7 @@ class RuleSet:
 
 
 def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
-    """Construct, curate, and normalize all 29 active rulesets."""
+    """Construct, curate, and normalize all 30 active rulesets."""
     sets: dict[str, RuleSet] = {}
 
     # 1. Lan: Tailored to carrotluo5/Lan topology (excludes 198.18.0.0/15 Fake-IP pool)
@@ -1058,6 +1060,17 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
         endfield.add_entry("DOMAIN-SUFFIX", suffix)
     sets["Endfield"] = endfield
 
+    # SilverPalace (白银之城国际服, published globally by Elementa Games).
+    # elementagames.com covers the global portal, launcher API/CDN, login/passport,
+    # payment, config, and telemetry (fixing Tencent Cloud 43.164.x.x GeoIP-CN leaks);
+    # silverpalacegame.com covers the global game/patch asset CDN.
+    # Deliberately exclude China-only silverpalace.cn, leyuansu.com, happyelements.*,
+    # and unrelated elementa.sg.
+    silver_palace = RuleSet("SilverPalace")
+    for suffix in ["elementagames.com", "silverpalacegame.com"]:
+        silver_palace.add_entry("DOMAIN-SUFFIX", suffix)
+    sets["SilverPalace"] = silver_palace
+
     # 21. QQMusic
     qqmusic = RuleSet("QQMusic")
     qqmusic.ingest_surge_lines(fetcher.yfamilys("QQMusic"))
@@ -1337,7 +1350,7 @@ def verify_platform_artifacts(sets: dict[str, RuleSet]) -> None:
     expected_cidr = [name for name, _ in EVAL_CHAIN if sets[name].has_cidrs()]
     expected_classical = [name for name, _ in EVAL_CHAIN if sets[name].has_mihomo_classical()]
 
-    # Surge (flat 29 files, no subdirectories)
+    # Surge (flat 30 files, no subdirectories)
     assert not any(p.is_dir() for p in SURGE_DIR.iterdir()), f"Unexpected subdirs in {SURGE_DIR}"
     surge_files = sorted(SURGE_DIR.glob("*.list"))
     assert [p.stem for p in surge_files] == sorted(expected_all)
@@ -1523,6 +1536,21 @@ def verify_regression_matrix(sets: dict[str, RuleSet]) -> None:
         ("gl-utils-public.hg-cdn.com", "Endfield", "Proxies"),
         ("beyond-cn.hypergryph.com", "FINAL", "Proxies"),
         ("beyond.hycdn.cn", "FINAL", "Proxies"),
+        # Silver Palace international (Elementa Games); keep China-only Happy Elements /
+        # Leyuansu domains and unrelated elementa.sg outside this ruleset.
+        ("silverpalace.elementagames.com", "SilverPalace", "Proxies"),
+        ("hestore.elementagames.com", "SilverPalace", "Proxies"),
+        ("login.elementagames.com", "SilverPalace", "Proxies"),
+        ("usercenter.elementagames.com", "SilverPalace", "Proxies"),
+        ("p7m2vn8h.elementagames.com", "SilverPalace", "Proxies"),
+        ("www.silverpalacegame.com", "SilverPalace", "Proxies"),
+        ("silverpalacegame.com", "SilverPalace", "Proxies"),
+        ("silverpalace.cn", "FINAL", "Proxies"),
+        ("silverpalace.leyuansu.com", "FINAL", "Proxies"),
+        ("hestore.happyelements.cn", "FINAL", "Proxies"),
+        ("happyelements.com", "FINAL", "Proxies"),
+        ("happyelement.com.cn", "FINAL", "Proxies"),
+        ("elementa.sg", "FINAL", "Proxies"),
         # BiliBili vs international + DouYin vs TikTok
         ("bilibili.com", "BiliBili", "DIRECT"),
         ("hdslb.com", "BiliBili", "DIRECT"),
@@ -1714,6 +1742,10 @@ def verify_surge_cli_check(sets: dict[str, RuleSet]) -> None:
         idx = next(i for i, l in enumerate(new_lines) if f"{SURGE_DIR / 'Telegram.list'}" in l)
         new_lines.insert(idx + 1, f"RULE-SET,{SURGE_DIR / 'Twitter.list'},Twitter,extended-matching")
         replaced_names.add("Twitter")
+    if "SilverPalace" not in replaced_names:
+        idx = next(i for i, l in enumerate(new_lines) if f"{SURGE_DIR / 'Endfield.list'}" in l)
+        new_lines.insert(idx + 1, f"RULE-SET,{SURGE_DIR / 'SilverPalace.list'},HK,extended-matching")
+        replaced_names.add("SilverPalace")
 
     assert replaced_lan, "Failed to locate LAN RULE-SET in MegumiKato.conf"
     assert has_bottom_lan, "Failed to locate GEOIP,CN in MegumiKato.conf"

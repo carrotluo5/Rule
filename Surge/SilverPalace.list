@@ -1,0 +1,18 @@
+# NAME: SilverPalace
+# DESC: 白银之城（Silver Palace）国际服（Elementa Games 全球入口/登录/启动器与游戏资源 CDN，排除国服 silverpalace.cn / leyuansu.com / happyelements.*）
+# UPDATED: 2026-12-28
+# PLATFORM: Surge (Native Rule-Set, supports extended-matching)
+# DOMAIN: 0
+# DOMAIN-SUFFIX: 2
+# DOMAIN-WILDCARD: 0
+# DOMAIN-KEYWORD: 0
+# USER-AGENT: 0
+# URL-REGEX: 0
+# PROCESS-NAME: 0
+# IP-CIDR: 0
+# IP-CIDR6: 0
+# IP-ASN: 0
+# TOTAL: 2
+
+DOMAIN-SUFFIX,elementagames.com
+DOMAIN-SUFFIX,silverpalacegame.com
