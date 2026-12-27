@@ -1,9 +1,9 @@
 # NAME: ProxyLite
 # DESC: 海外常用与易漏出 FINAL 的服务兜底（剔除共享 CDN、CA、CN IP 与宽泛 AWS 网段）
-# UPDATED: 2026-12-20
+# UPDATED: 2026-12-27
 # PLATFORM: Surge (Native Rule-Set, supports extended-matching)
 # DOMAIN: 8
-# DOMAIN-SUFFIX: 837
+# DOMAIN-SUFFIX: 835
 # DOMAIN-WILDCARD: 2
 # DOMAIN-KEYWORD: 11
 # USER-AGENT: 3
@@ -12,7 +12,7 @@
 # IP-CIDR: 34
 # IP-CIDR6: 0
 # IP-ASN: 0
-# TOTAL: 895
+# TOTAL: 893
 
 DOMAIN,api.waqi.info
 DOMAIN,aqi.aqicn.org
@@ -422,7 +422,6 @@ DOMAIN-SUFFIX,mixin.one
 DOMAIN-SUFFIX,mixlr.com
 DOMAIN-SUFFIX,mlssoccer.com
 DOMAIN-SUFFIX,mobile01.com
-DOMAIN-SUFFIX,models.dev
 DOMAIN-SUFFIX,modmyi.com
 DOMAIN-SUFFIX,moon.fm
 DOMAIN-SUFFIX,moves-export.com
@@ -476,7 +475,6 @@ DOMAIN-SUFFIX,okx.com
 DOMAIN-SUFFIX,omnigroup.com
 DOMAIN-SUFFIX,omny.fm
 DOMAIN-SUFFIX,ooyala.com
-DOMAIN-SUFFIX,opencode.ai
 DOMAIN-SUFFIX,openrouter.ai
 DOMAIN-SUFFIX,openvpn.net
 DOMAIN-SUFFIX,openwrt.org

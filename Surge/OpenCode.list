@@ -1,0 +1,20 @@
+# NAME: OpenCode
+# DESC: OpenCode（Anomaly）AI 编程助手、Zen/Go 推理接口、opncd.ai、models.dev 模型目录与内置 Exa MCP 搜索（mcp.exa.ai）
+# UPDATED: 2026-12-27
+# PLATFORM: Surge (Native Rule-Set, supports extended-matching)
+# DOMAIN: 1
+# DOMAIN-SUFFIX: 3
+# DOMAIN-WILDCARD: 0
+# DOMAIN-KEYWORD: 0
+# USER-AGENT: 0
+# URL-REGEX: 0
+# PROCESS-NAME: 0
+# IP-CIDR: 0
+# IP-CIDR6: 0
+# IP-ASN: 0
+# TOTAL: 4
+
+DOMAIN,mcp.exa.ai
+DOMAIN-SUFFIX,models.dev
+DOMAIN-SUFFIX,opencode.ai
+DOMAIN-SUFFIX,opncd.ai

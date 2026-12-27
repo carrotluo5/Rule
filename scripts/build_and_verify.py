@@ -2,9 +2,9 @@
 """Build and verify native Surge, Loon, and Mihomo rulesets from one canonical model.
 
 Generates three zero-compromise platform directories:
-  - `Surge/*.list` (28 flat native rulesets with `,no-resolve` on every IP/ASN)
-  - `Loon/*.list` (28)
-  - `Mihomo/domain/*.mrs` (28) + `Mihomo/ip/*.mrs` (13) + `Mihomo/classical/*.list` (12)
+  - `Surge/*.list` (29 flat native rulesets with `,no-resolve` on every IP/ASN)
+  - `Loon/*.list` (29)
+  - `Mihomo/domain/*.mrs` (29) + `Mihomo/ip/*.mrs` (13) + `Mihomo/classical/*.list` (12)
 
 Validates all artifacts across 5 assertions:
   A. Per-platform syntax, binary magic, no-resolve, and Fake-IP exclusion checks
@@ -73,6 +73,7 @@ EVAL_CHAIN: list[tuple[str, str]] = [
     ("MetaAI", "AI"),
     ("Claude", "AI"),
     ("Grok", "AI"),
+    ("OpenCode", "AI"),
     ("Speedtest", "Proxies"),
     ("EHGallery", "US"),
     ("Apple", "Apple"),
@@ -104,6 +105,7 @@ DESCRIPTIONS: dict[str, str] = {
     "MetaAI": "Meta AI / Llama / Muse（剔除无关 atmeta.com 等通用账号后缀）",
     "Claude": "Anthropic / Claude / MCP（剔除 storage.googleapis.com 与通用 Sentry/Datadog 关键字）",
     "Grok": "Grok / xAI / SpaceX AI（独立指向 AI 组，优先于 X/Twitter 匹配 grok.x.com）",
+    "OpenCode": "OpenCode（Anomaly）AI 编程助手、Zen/Go 推理接口、opncd.ai、models.dev 模型目录与内置 Exa MCP 搜索（mcp.exa.ai）",
     "Speedtest": "全球测速核心域名（剔除过期单节点 FQDN、mensura.cdn-apple.com 与国内节点）",
     "EHGallery": "E-Hentai / ExHentai 专用分流列表",
     "Apple": "Apple / iCloud / App Store（剔除 2013 假鞋商标垃圾域名与共享 akadns/digicert 后缀）",
@@ -600,7 +602,7 @@ class RuleSet:
 
 
 def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
-    """Construct, curate, and normalize all 28 active rulesets."""
+    """Construct, curate, and normalize all 29 active rulesets."""
     sets: dict[str, RuleSet] = {}
 
     # 1. Lan: Tailored to carrotluo5/Lan topology (excludes 198.18.0.0/15 Fake-IP pool)
@@ -706,7 +708,14 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
         grok.add_entry("DOMAIN-SUFFIX", s)
     sets["Grok"] = grok
 
-    # 7. Speedtest (drop 3394 stale FQDN server entries, .cn, and Apple mensura)
+    # 7. OpenCode (Anomaly / OpenCode Zen & Go / models.dev / built-in Exa MCP websearch)
+    opencode = RuleSet("OpenCode")
+    for s in ["opencode.ai", "opncd.ai", "models.dev"]:
+        opencode.add_entry("DOMAIN-SUFFIX", s)
+    opencode.add_entry("DOMAIN", "mcp.exa.ai")
+    sets["OpenCode"] = opencode
+
+    # 8. Speedtest (drop 3394 stale FQDN server entries, .cn, and Apple mensura)
     speedtest = RuleSet("Speedtest")
     for s in [
         "speedtest.net", "ooklaserver.net", "ookla.com", "cdnst.net",
@@ -1164,7 +1173,7 @@ def build_all_rulesets(fetcher: SourceFetcher) -> dict[str, RuleSet]:
         "docker.com", "docker.io", "linear.app", "stripe.com", "stripecdn.com",
         "stripe.network", "hcaptcha.com", "sentry.io", "intercom.io", "intercomcdn.com",
         "auth0.com", "algolia.net", "bonjourr.fr", "setapp.com", "itch.io",
-        "mathworks.com", "ccswitch.io", "mtool.app", "opencode.ai", "models.dev",
+        "mathworks.com", "ccswitch.io", "mtool.app",
         "yfamilys.com", "ddgksf2013.top", "exteragram.app",
         "nsloon.com", "immersivetranslate.com", "ghostty.org", "vndb.org",
     ]:
@@ -1328,7 +1337,7 @@ def verify_platform_artifacts(sets: dict[str, RuleSet]) -> None:
     expected_cidr = [name for name, _ in EVAL_CHAIN if sets[name].has_cidrs()]
     expected_classical = [name for name, _ in EVAL_CHAIN if sets[name].has_mihomo_classical()]
 
-    # Surge (flat 28 files, no subdirectories)
+    # Surge (flat 29 files, no subdirectories)
     assert not any(p.is_dir() for p in SURGE_DIR.iterdir()), f"Unexpected subdirs in {SURGE_DIR}"
     surge_files = sorted(SURGE_DIR.glob("*.list"))
     assert [p.stem for p in surge_files] == sorted(expected_all)
@@ -1416,6 +1425,20 @@ def verify_regression_matrix(sets: dict[str, RuleSet]) -> None:
         ("spacex.ai", "Grok", "AI"),
         ("spacex.com", "FINAL", "Proxies"),
         ("starlink.com", "FINAL", "Proxies"),
+        # OpenCode (and anti-hijack for unrelated opencode.cloud / opencode.sh / exa.ai)
+        ("opencode.ai", "OpenCode", "AI"),
+        ("api.opencode.ai", "OpenCode", "AI"),
+        ("console.opencode.ai", "OpenCode", "AI"),
+        ("models.opencode.ai", "OpenCode", "AI"),
+        ("update.opencode.ai", "OpenCode", "AI"),
+        ("r1.tunnel.opencode.ai", "OpenCode", "AI"),
+        ("opncd.ai", "OpenCode", "AI"),
+        ("share.opncd.ai", "OpenCode", "AI"),
+        ("models.dev", "OpenCode", "AI"),
+        ("mcp.exa.ai", "OpenCode", "AI"),
+        ("opencode.cloud", "FINAL", "Proxies"),
+        ("opencode.sh", "FINAL", "Proxies"),
+        ("exa.ai", "FINAL", "Proxies"),
         # AI anti-hijack exclusions
         ("storage.googleapis.com", "Google", "Google"),
         ("api.msn.com", "Microsoft", "Microsoft"),
@@ -1683,6 +1706,10 @@ def verify_surge_cli_check(sets: dict[str, RuleSet]) -> None:
         idx = next(i for i, l in enumerate(new_lines) if f"{SURGE_DIR / 'Claude.list'}" in l)
         new_lines.insert(idx + 1, f"RULE-SET,{SURGE_DIR / 'Grok.list'},AI,extended-matching")
         replaced_names.add("Grok")
+    if "OpenCode" not in replaced_names:
+        idx = next(i for i, l in enumerate(new_lines) if f"{SURGE_DIR / 'Grok.list'}" in l)
+        new_lines.insert(idx + 1, f"RULE-SET,{SURGE_DIR / 'OpenCode.list'},AI,extended-matching")
+        replaced_names.add("OpenCode")
     if "Twitter" not in replaced_names:
         idx = next(i for i, l in enumerate(new_lines) if f"{SURGE_DIR / 'Telegram.list'}" in l)
         new_lines.insert(idx + 1, f"RULE-SET,{SURGE_DIR / 'Twitter.list'},Twitter,extended-matching")

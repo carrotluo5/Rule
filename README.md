@@ -8,9 +8,9 @@
 
 | 端 | 目录与产物格式 | 解锁的原生能力与优化 | DNS / Fake-IP 防泄漏机制 | 内核编译与性能 |
 |---|---|---|---|---|
-| **Surge**<br>（Mac / iOS / tvOS） | `Surge/*.list`（28 个单层文件） | 1. 单服务单文件，保留完整 Surge 原生原语：`DOMAIN-WILDCARD`、`USER-AGENT`、macOS `PROCESS-NAME`（Surge iOS 会自动静默忽略）；<br>2. 主配置全量挂载 `,extended-matching`（匹配 TLS SNI & HTTP Host）；<br>3. `[Rule]` 段仅需 28 行，清爽防呆。 | 1. 全部 28 个 `.list` 内的 `IP-CIDR` / `IP-CIDR6` / `IP-ASN` **行内强制 `,no-resolve`**，彻底保证上半段 **100% 零提前 DNS 解析**，且杜绝海外 `no-resolve` 规则受后续国内 DNS 污染 IP 误命中；<br>2. 仅在底部 `GEOIP,CN,DIRECT` 前留一条 Surge 内置 `RULE-SET,LAN,DIRECT` 兜底解析后落入内网 IP 的域名；<br>3. `Lan.list` 明确排除 `198.18.0.0/15` Fake-IP 段。 | Surge 6 自动将混合 `RULE-SET` 预处理编译为磁盘/树索引 + 二进制 IP/ASN 查询。 |
-| **Loon**<br>（iOS / macOS / tvOS） | `Loon/*.list`（28 个单层文件） | 1. 单服务单文件，契合 Loon `[Remote Rule]` 订阅与界面管理；<br>2. 保留 `USER-AGENT`，保留 `DOMAIN-KEYWORD` 以 100% 兼容全版本 Loon；<br>3. 剔除 `PROCESS-NAME` 与 `DOMAIN-WILDCARD`。 | 所有 `IP-CIDR` / `IP-CIDR6` / `IP-ASN` 强制自带 `,no-resolve`；`Lan.list` 明确排除 `198.18.0.0/15`。 | Loon 原生文本规则集解析。 |
-| **Mihomo**<br>（fnOS Docker / Kwrt Nikki） | `Mihomo/domain/*.mrs`（28）<br>`Mihomo/ip/*.mrs`（13）<br>`Mihomo/classical/*.list`（12） | 1. 因 `.mrs` 二进制格式只支持纯域名或纯 CIDR，故仅在 Mihomo 拆分三目录；<br>2. 纯域名与 CIDR 分别编译为 **`.mrs`（Zstd 压缩二进制树）**；<br>3. `classical/*.list` 仅保留 `.mrs` 无法表达的 `DOMAIN-WILDCARD`、`DOMAIN-KEYWORD`、`IP-ASN`（零重复、极精简）；<br>4. 剔除 `classical` 不支持的 `USER-AGENT` / `URL-REGEX` / `PROCESS-NAME`。 | 1. `Lan_ip` 顶层加 `,no-resolve`；<br>2. **10 个海外 `*_ip,no-resolve` 必须排在 `Lan_ip` / `Apple_ip` / `BiliBili_ip` / `GEOIP,CN` 之前**（避免在前置可解析规则触发 DNS 后拿污染 IP 误命中）；<br>3. `Lan` 明确排除 `198.18.0.0/15`。 | `.mrs` 零 YAML/文本反序列化开销、内存极低、启动毫秒级加载。 |
+| **Surge**<br>（Mac / iOS / tvOS） | `Surge/*.list`（29 个单层文件） | 1. 单服务单文件，保留完整 Surge 原生原语：`DOMAIN-WILDCARD`、`USER-AGENT`、macOS `PROCESS-NAME`（Surge iOS 会自动静默忽略）；<br>2. 主配置全量挂载 `,extended-matching`（匹配 TLS SNI & HTTP Host）；<br>3. `[Rule]` 段仅需 29 行，清爽防呆。 | 1. 全部 29 个 `.list` 内的 `IP-CIDR` / `IP-CIDR6` / `IP-ASN` **行内强制 `,no-resolve`**，彻底保证上半段 **100% 零提前 DNS 解析**，且杜绝海外 `no-resolve` 规则受后续国内 DNS 污染 IP 误命中；<br>2. 仅在底部 `GEOIP,CN,DIRECT` 前留一条 Surge 内置 `RULE-SET,LAN,DIRECT` 兜底解析后落入内网 IP 的域名；<br>3. `Lan.list` 明确排除 `198.18.0.0/15` Fake-IP 段。 | Surge 6 自动将混合 `RULE-SET` 预处理编译为磁盘/树索引 + 二进制 IP/ASN 查询。 |
+| **Loon**<br>（iOS / macOS / tvOS） | `Loon/*.list`（29 个单层文件） | 1. 单服务单文件，契合 Loon `[Remote Rule]` 订阅与界面管理；<br>2. 保留 `USER-AGENT`，保留 `DOMAIN-KEYWORD` 以 100% 兼容全版本 Loon；<br>3. 剔除 `PROCESS-NAME` 与 `DOMAIN-WILDCARD`。 | 所有 `IP-CIDR` / `IP-CIDR6` / `IP-ASN` 强制自带 `,no-resolve`；`Lan.list` 明确排除 `198.18.0.0/15`。 | Loon 原生文本规则集解析。 |
+| **Mihomo**<br>（fnOS Docker / Kwrt Nikki） | `Mihomo/domain/*.mrs`（29）<br>`Mihomo/ip/*.mrs`（13）<br>`Mihomo/classical/*.list`（12） | 1. 因 `.mrs` 二进制格式只支持纯域名或纯 CIDR，故仅在 Mihomo 拆分三目录；<br>2. 纯域名与 CIDR 分别编译为 **`.mrs`（Zstd 压缩二进制树）**；<br>3. `classical/*.list` 仅保留 `.mrs` 无法表达的 `DOMAIN-WILDCARD`、`DOMAIN-KEYWORD`、`IP-ASN`（零重复、极精简）；<br>4. 剔除 `classical` 不支持的 `USER-AGENT` / `URL-REGEX` / `PROCESS-NAME`。 | 1. `Lan_ip` 顶层加 `,no-resolve`；<br>2. **10 个海外 `*_ip,no-resolve` 必须排在 `Lan_ip` / `Apple_ip` / `BiliBili_ip` / `GEOIP,CN` 之前**（避免在前置可解析规则触发 DNS 后拿污染 IP 误命中）；<br>3. `Lan` 明确排除 `198.18.0.0/15`。 | `.mrs` 零 YAML/文本反序列化开销、内存极低、启动毫秒级加载。 |
 
 ---
 
@@ -18,10 +18,10 @@
 
 ```text
 Rule/
-├── Surge/               # 28 个单层原生规则集（含 WILDCARD / UA / PROCESS-NAME + 全量 IP/ASN,no-resolve）
-├── Loon/                # 28 个独立文本规则集（DOMAIN / SUFFIX / KEYWORD / UA / IP-CIDR(6) / IP-ASN,no-resolve）
+├── Surge/               # 29 个单层原生规则集（含 WILDCARD / UA / PROCESS-NAME + 全量 IP/ASN,no-resolve）
+├── Loon/                # 29 个独立文本规则集（DOMAIN / SUFFIX / KEYWORD / UA / IP-CIDR(6) / IP-ASN,no-resolve）
 ├── Mihomo/
-│   ├── domain/          # 28 个 .mrs 二进制域名树（behavior: domain, format: mrs）
+│   ├── domain/          # 29 个 .mrs 二进制域名树（behavior: domain, format: mrs）
 │   ├── ip/              # 13 个 .mrs 二进制 CIDR 树（behavior: ipcidr, format: mrs）
 │   └── classical/       # 12 个极简文本残差集（仅 DOMAIN-WILDCARD / KEYWORD / IP-ASN,no-resolve）
 └── scripts/
@@ -30,7 +30,7 @@ Rule/
 
 ---
 
-## 三、28 个规则集清单（按 `EVAL_CHAIN` 匹配顺序）
+## 三、29 个规则集清单（按 `EVAL_CHAIN` 匹配顺序）
 
 Raw 前缀：`https://raw.githubusercontent.com/carrotluo5/Rule/main/`
 
@@ -42,28 +42,29 @@ Raw 前缀：`https://raw.githubusercontent.com/carrotluo5/Rule/main/`
 | 4 | `MetaAI` | `AI` | 10 | 10 | 10 / — / — | Meta AI / Llama / Muse；剔除 `atmeta.com` 与通用 `developer.meta.com` |
 | 5 | `Claude` | `AI` | 30 | 30 | 27 / 2 / 1 | Anthropic / Claude / MCP（含 `IP-ASN,399358`）；剔除误劫持 GCS 的 `storage.googleapis.com` 与过宽关键字 |
 | 6 | `Grok` | `AI` | 6 | 6 | 6 / — / — | Grok / xAI / SpaceX AI（`grok.com`、`grok.x.com`、`grokbot.com`、`grokipedia.com`、`x.ai`、`spacex.ai`），排在 `Twitter` 之前精准入 `AI` 组且不误伤 `spacex.com`/`starlink.com` |
-| 7 | `Speedtest` | `Proxies` | 32 | 32 | 31 / — / — | 核心测速后缀 + `USER-AGENT,SpeedTest*`；剔除 3,394 条过期单节点 FQDN、`mensura.cdn-apple.com` 与 `.cn` |
-| 8 | `EHGallery` | `US` | 7 | 7 | 6 / 1 / — | E-Hentai / ExHentai 专用分流列表 |
-| 9 | `Apple` | `Apple` | 245 | 237 | 219 / 13 / — | 合并 SukkaW 与真实 Apple/iCloud CN；恢复 5 条 `USER-AGENT`；Surge 独占 8 条 macOS `PROCESS-NAME`（含 `geod`/`apsd` 等，排除 `trustd`）；清除 1,500+ 条假鞋垃圾域名 |
-| 10 | `YouTube` | `Proxies` | 184 | 184 | 178 / 3 / 1 | YouTube 网页、视频流、API 与 2 条 `USER-AGENT`；剔除 `gvt1/gvt2`（由下方 `Google` 接管） |
-| 11 | `Google` | `Google` | 715 | 715 | 707 / 2 / 6 | Google 搜索、Firebase、GCS、`gvt1/gvt2` 等；剔除 `Gemini` / `YouTube` 已覆盖条目 |
-| 12 | `GitHub` | `Github` | 65 | 65 | 64 / — / 1 | GitHub / Copilot / npm / ghcr；剔除 `sourcegraph.com` 与阿里云镜像 |
-| 13 | `Microsoft` | `Microsoft` | 726 | 726 | 719 / — / 5 | Microsoft / Azure / Xbox / Office + `Microsoft*` / `OneDrive*` UA；剔除共享 CDN 与 GitHub 重复项 |
-| 14 | `Mozilla` | `Proxies` | 72 | 72 | 72 / — / — | Mozilla / Firefox / MDN / Rust 生态（含 `sentry.prod.mozaws.net`） |
-| 15 | `QQ` | `DIRECT` | 38 | 38 | 38 / — / — | QQ / 微信 / 腾讯云国内核心域名（`gtimg.cn`、`myqcloud.com`、`tencentcos.cn`、`idqqimg.com` 等） |
-| 16 | `Telegram` | `Telegram` | 45 | 45 | 24 / 15 / 6 | Telegram 域名、归并后官方 IPv4/IPv6 CIDR 与 5 个官方 `IP-ASN` |
-| 17 | `Twitter` | `Twitter` | 54 | 54 | 30 / 19 / 5 | 融合 MCX/SukkaW/bm7/yfamilys 的 X/Twitter 域名（含 `vxtwitter`/`fxtwitter`/`fixupx`）、归并 IPv4/IPv6 CIDR 与 4 个官方 `IP-ASN`（排除 Grok/xAI） |
-| 18 | `Epic` | `Proxies` | 31 | 31 | 30 / — / 1 | Epic Games / Unreal Engine / Fab / ArtStation；剔除 `helpshift.com` |
-| 19 | `PlayStation` | `Proxies` | 6 | 6 | 6 / — / — | PlayStation 海外服务域名（排除国行 `.cn`） |
-| 20 | `SteamCN` | `DIRECT` | 21 | 21 | 21 / — / — | Steam 国区与下载 CDN（含 `queniuqe.com`、`lv.queniujq.cn` 等） |
-| 21 | `Steam` | `Steam` | 62 | 62 | 47 / 12 / 3 | Steam 海外商店与社区；剔除 `SteamCN` 重叠与 `steamunlocked.net` |
-| 22 | `Nintendo` | `Proxies` | 115 | 115 | 115 / — / — | Nintendo 海外 eShop 与账号服务；剔除腾讯国行 `.cn` |
-| 23 | `Endfield` | `Proxies` | 2 | 2 | 2 / — / — | Arknights: Endfield 国际服（Asia 主入口 `beyond-asiapacific.gryphline.com` → `beyond-tyo`，东京）；Gryphline 全球账号/配置/游戏域名与 `hg-cdn.com` 静态资源，排除国服 `hypergryph.com`/`hycdn.cn` |
-| 24 | `QQMusic` | `DIRECT` | 7 | 7 | 7 / — / — | QQ 音乐核心域名 |
-| 25 | `BiliBili` | `DIRECT` | 69 | 69 | 62 / 7 / — | B 站大陆域名与官方 IP；剔除 50 条失效 MCDN、`smtcdns.net` 与国际版 `bilibili.tv`/`biliintl.com` |
-| 26 | `DouYin` | `DIRECT` | 91 | 91 | 91 / — / — | 抖音、西瓜、头条（含 `toutiaoapi.com`）、汽水音乐；严格隔离 TikTok |
-| 27 | `ProxyMedia` | `Proxies` | 267 | 266 | 228 / 18 / 21 | 海外流媒体（含 `byspotify.com`）；Surge & Mihomo 将 5 个易误杀关键字升级为 6 条 `DOMAIN-WILDCARD`（精准防 `.evil.com` 劫持） |
-| 28 | `ProxyLite` | `Proxies` | 895 | 894 | 845 / 34 / 13 | 海外高频域名兜底 + `Duolingo*`/`PayPal*`/`WhatsApp*` UA；`.pinterest.` 升级为 `*.pinterest.*` / `pinterest.*`；剔除 CN IP、宽泛 AWS 网段及 `Grok`/`Twitter` 已接管项 |
+| 7 | `OpenCode` | `AI` | 4 | 4 | 4 / — / — | OpenCode（Anomaly）AI 编程助手、Zen/Go 推理接口（`opencode.ai`）、官方短链/分享域（`opncd.ai`）、模型目录（`models.dev`）与内置 Exa MCP 搜索（精确 `mcp.exa.ai`）；排除无关 `opencode.cloud`/`opencode.sh`/`exa.ai` |
+| 8 | `Speedtest` | `Proxies` | 32 | 32 | 31 / — / — | 核心测速后缀 + `USER-AGENT,SpeedTest*`；剔除 3,394 条过期单节点 FQDN、`mensura.cdn-apple.com` 与 `.cn` |
+| 9 | `EHGallery` | `US` | 7 | 7 | 6 / 1 / — | E-Hentai / ExHentai 专用分流列表 |
+| 10 | `Apple` | `Apple` | 245 | 237 | 219 / 13 / — | 合并 SukkaW 与真实 Apple/iCloud CN；恢复 5 条 `USER-AGENT`；Surge 独占 8 条 macOS `PROCESS-NAME`（含 `geod`/`apsd` 等，排除 `trustd`）；清除 1,500+ 条假鞋垃圾域名 |
+| 11 | `YouTube` | `Proxies` | 184 | 184 | 178 / 3 / 1 | YouTube 网页、视频流、API 与 2 条 `USER-AGENT`；剔除 `gvt1/gvt2`（由下方 `Google` 接管） |
+| 12 | `Google` | `Google` | 715 | 715 | 707 / 2 / 6 | Google 搜索、Firebase、GCS、`gvt1/gvt2` 等；剔除 `Gemini` / `YouTube` 已覆盖条目 |
+| 13 | `GitHub` | `Github` | 65 | 65 | 64 / — / 1 | GitHub / Copilot / npm / ghcr；剔除 `sourcegraph.com` 与阿里云镜像 |
+| 14 | `Microsoft` | `Microsoft` | 726 | 726 | 719 / — / 5 | Microsoft / Azure / Xbox / Office + `Microsoft*` / `OneDrive*` UA；剔除共享 CDN 与 GitHub 重复项 |
+| 15 | `Mozilla` | `Proxies` | 72 | 72 | 72 / — / — | Mozilla / Firefox / MDN / Rust 生态（含 `sentry.prod.mozaws.net`） |
+| 16 | `QQ` | `DIRECT` | 38 | 38 | 38 / — / — | QQ / 微信 / 腾讯云国内核心域名（`gtimg.cn`、`myqcloud.com`、`tencentcos.cn`、`idqqimg.com` 等） |
+| 17 | `Telegram` | `Telegram` | 45 | 45 | 24 / 15 / 6 | Telegram 域名、归并后官方 IPv4/IPv6 CIDR 与 5 个官方 `IP-ASN` |
+| 18 | `Twitter` | `Twitter` | 54 | 54 | 30 / 19 / 5 | 融合 MCX/SukkaW/bm7/yfamilys 的 X/Twitter 域名（含 `vxtwitter`/`fxtwitter`/`fixupx`）、归并 IPv4/IPv6 CIDR 与 4 个官方 `IP-ASN`（排除 Grok/xAI） |
+| 19 | `Epic` | `Proxies` | 31 | 31 | 30 / — / 1 | Epic Games / Unreal Engine / Fab / ArtStation；剔除 `helpshift.com` |
+| 20 | `PlayStation` | `Proxies` | 6 | 6 | 6 / — / — | PlayStation 海外服务域名（排除国行 `.cn`） |
+| 21 | `SteamCN` | `DIRECT` | 21 | 21 | 21 / — / — | Steam 国区与下载 CDN（含 `queniuqe.com`、`lv.queniujq.cn` 等） |
+| 22 | `Steam` | `Steam` | 62 | 62 | 47 / 12 / 3 | Steam 海外商店与社区；剔除 `SteamCN` 重叠与 `steamunlocked.net` |
+| 23 | `Nintendo` | `Proxies` | 115 | 115 | 115 / — / — | Nintendo 海外 eShop 与账号服务；剔除腾讯国行 `.cn` |
+| 24 | `Endfield` | `Proxies` | 2 | 2 | 2 / — / — | Arknights: Endfield 国际服（Asia 主入口 `beyond-asiapacific.gryphline.com` → `beyond-tyo`，东京）；Gryphline 全球账号/配置/游戏域名与 `hg-cdn.com` 静态资源，排除国服 `hypergryph.com`/`hycdn.cn` |
+| 25 | `QQMusic` | `DIRECT` | 7 | 7 | 7 / — / — | QQ 音乐核心域名 |
+| 26 | `BiliBili` | `DIRECT` | 69 | 69 | 62 / 7 / — | B 站大陆域名与官方 IP；剔除 50 条失效 MCDN、`smtcdns.net` 与国际版 `bilibili.tv`/`biliintl.com` |
+| 27 | `DouYin` | `DIRECT` | 91 | 91 | 91 / — / — | 抖音、西瓜、头条（含 `toutiaoapi.com`）、汽水音乐；严格隔离 TikTok |
+| 28 | `ProxyMedia` | `Proxies` | 267 | 266 | 228 / 18 / 21 | 海外流媒体（含 `byspotify.com`）；Surge & Mihomo 将 5 个易误杀关键字升级为 6 条 `DOMAIN-WILDCARD`（精准防 `.evil.com` 劫持） |
+| 29 | `ProxyLite` | `Proxies` | 893 | 892 | 843 / 34 / 13 | 海外高频域名兜底 + `Duolingo*`/`PayPal*`/`WhatsApp*` UA；`.pinterest.` 升级为 `*.pinterest.*` / `pinterest.*`；剔除 CN IP、宽泛 AWS 网段及 `Grok`/`OpenCode`/`Twitter` 已接管项 |
 
 ---
 
@@ -89,6 +90,7 @@ RULE-SET,https://raw.githubusercontent.com/carrotluo5/Rule/main/Surge/Gemini.lis
 RULE-SET,https://raw.githubusercontent.com/carrotluo5/Rule/main/Surge/MetaAI.list,AI,extended-matching
 RULE-SET,https://raw.githubusercontent.com/carrotluo5/Rule/main/Surge/Claude.list,AI,extended-matching
 RULE-SET,https://raw.githubusercontent.com/carrotluo5/Rule/main/Surge/Grok.list,AI,extended-matching
+RULE-SET,https://raw.githubusercontent.com/carrotluo5/Rule/main/Surge/OpenCode.list,AI,extended-matching
 RULE-SET,https://raw.githubusercontent.com/carrotluo5/Rule/main/Surge/Speedtest.list,Proxies,extended-matching
 RULE-SET,https://raw.githubusercontent.com/carrotluo5/Rule/main/Surge/EHGallery.list,US,extended-matching
 
@@ -134,6 +136,7 @@ https://raw.githubusercontent.com/carrotluo5/Rule/main/Loon/Gemini.list, policy=
 https://raw.githubusercontent.com/carrotluo5/Rule/main/Loon/MetaAI.list, policy=AI, tag=MetaAI, enabled=true
 https://raw.githubusercontent.com/carrotluo5/Rule/main/Loon/Claude.list, policy=AI, tag=Claude, enabled=true
 https://raw.githubusercontent.com/carrotluo5/Rule/main/Loon/Grok.list, policy=AI, tag=Grok, enabled=true
+https://raw.githubusercontent.com/carrotluo5/Rule/main/Loon/OpenCode.list, policy=AI, tag=OpenCode, enabled=true
 https://raw.githubusercontent.com/carrotluo5/Rule/main/Loon/Speedtest.list, policy=Proxies, tag=Speedtest, enabled=true
 https://raw.githubusercontent.com/carrotluo5/Rule/main/Loon/EHGallery.list, policy=US, tag=EHGallery, enabled=true
 https://raw.githubusercontent.com/carrotluo5/Rule/main/Loon/Apple.list, policy=Apple, tag=Apple, enabled=true
@@ -191,6 +194,7 @@ rule-providers:
   MetaAI_domain:      { <<: *rp_domain_mrs, url: "https://raw.githubusercontent.com/carrotluo5/Rule/main/Mihomo/domain/MetaAI.mrs",      path: "./ruleset/domain/MetaAI.mrs" }
   Claude_domain:      { <<: *rp_domain_mrs, url: "https://raw.githubusercontent.com/carrotluo5/Rule/main/Mihomo/domain/Claude.mrs",      path: "./ruleset/domain/Claude.mrs" }
   Grok_domain:        { <<: *rp_domain_mrs, url: "https://raw.githubusercontent.com/carrotluo5/Rule/main/Mihomo/domain/Grok.mrs",        path: "./ruleset/domain/Grok.mrs" }
+  OpenCode_domain:    { <<: *rp_domain_mrs, url: "https://raw.githubusercontent.com/carrotluo5/Rule/main/Mihomo/domain/OpenCode.mrs",    path: "./ruleset/domain/OpenCode.mrs" }
   Speedtest_domain:   { <<: *rp_domain_mrs, url: "https://raw.githubusercontent.com/carrotluo5/Rule/main/Mihomo/domain/Speedtest.mrs",   path: "./ruleset/domain/Speedtest.mrs" }
   EHGallery_domain:   { <<: *rp_domain_mrs, url: "https://raw.githubusercontent.com/carrotluo5/Rule/main/Mihomo/domain/EHGallery.mrs",   path: "./ruleset/domain/EHGallery.mrs" }
   Apple_domain:       { <<: *rp_domain_mrs, url: "https://raw.githubusercontent.com/carrotluo5/Rule/main/Mihomo/domain/Apple.mrs",       path: "./ruleset/domain/Apple.mrs" }
@@ -256,6 +260,7 @@ rules:
   - RULE-SET,Claude_domain,AI
   - RULE-SET,Claude_classical,AI,no-resolve
   - RULE-SET,Grok_domain,AI
+  - RULE-SET,OpenCode_domain,AI
   - RULE-SET,Speedtest_domain,Proxies
   - RULE-SET,EHGallery_domain,US
   - RULE-SET,Apple_domain,Apple
@@ -326,8 +331,8 @@ python3 scripts/build_and_verify.py
 
 脚本会自动完成：
 1. 生成 `Surge/`、`Loon/`、`Mihomo/` 全部三套原生规则集产物；
-2. **Assertion A**：校验三端文件清单（28 个 `Surge/*.list`、28 个 `Loon/*.list`、28 个 `Mihomo/domain/*.mrs` + 13 个 `Mihomo/ip/*.mrs` + 12 个 `Mihomo/classical/*.list`）、UTF-8/LF 纯净度、`,no-resolve` 策略、`198.18.0.0/15` 排除与 `.mrs` Zstd 魔数；
-3. **Assertion B**：运行 424 项跨三端回归测试矩阵（含精准通配符防劫持、`USER-AGENT` 与 macOS `PROCESS-NAME` 分平台校验）；
-4. **Assertion C**：调用本机 `surge-cli --check` 对临时替换后的完整 Surge 配置（28 个单层 `Surge/*.list` 挂载 `,extended-matching` + 底部 `RULE-SET,LAN,DIRECT`）执行引擎校验；
-5. **Assertion D**：调用 `mihomo -t` 及临时 Mihomo 内核加载器校验全部 53 个 `rule-providers`（3,887 条规则 0 警告）；
-6. **Assertion E**：回放本机 Surge `this-month` 1,253 个真实域名流量并校验三端域名路由 0 分歧。
+2. **Assertion A**：校验三端文件清单（29 个 `Surge/*.list`、29 个 `Loon/*.list`、29 个 `Mihomo/domain/*.mrs` + 13 个 `Mihomo/ip/*.mrs` + 12 个 `Mihomo/classical/*.list`）、UTF-8/LF 纯净度、`,no-resolve` 策略、`198.18.0.0/15` 排除与 `.mrs` Zstd 魔数；
+3. **Assertion B**：运行 463 项跨三端回归测试矩阵（含精准通配符防劫持、`USER-AGENT` 与 macOS `PROCESS-NAME` 分平台校验）；
+4. **Assertion C**：调用本机 `surge-cli --check` 对临时替换后的完整 Surge 配置（29 个单层 `Surge/*.list` 挂载 `,extended-matching` + 底部 `RULE-SET,LAN,DIRECT`）执行引擎校验；
+5. **Assertion D**：调用 `mihomo -t` 及临时 Mihomo 内核加载器校验全部 54 个 `rule-providers`（3,889 条规则 0 警告）；
+6. **Assertion E**：回放本机 Surge `this-month` 1,604 个真实域名流量并校验三端域名路由 0 分歧。
